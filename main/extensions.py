@@ -47,7 +47,7 @@ def get_supabase_storage_client():
         from supabase import create_client
 
         supabase_url = os.environ.get("SUPABASE_URL")
-        supabase_key = os.environ.get("SUPABASE_KEY")
+        supabase_key = os.environ.get("SUPABASE_PUBLISHABLE_KEY")
         if not supabase_url or not supabase_key:
             return None
         _supabase_storage = create_client(supabase_url, supabase_key)

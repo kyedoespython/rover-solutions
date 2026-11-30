@@ -1,5 +1,5 @@
 from flask import Blueprint, current_app, redirect, render_template, url_for, request
-from flask_login import login_required, logout_user
+from flask_login import current_user, login_required, logout_user
 
 auth_bp = Blueprint('auth', __name__)
 
@@ -33,9 +33,9 @@ def upload_profile_picture():
     try:
         # Use the user's unique id (or a random string) as the storage path.
         bucket_name = 'profile_pictures'
-        storage.from_('profile_pictures').upload(
-            f'users/{request.current_user.id}/{file.filename}',
-            file,
+        storage.storage.from_(bucket_name).upload(
+            f'users/{current_user.id}/{file.filename}',
+            file.read(),
             file_options={'cacheControl': '3600s'},
         )
         return 'OK', 200
@@ -53,8 +53,8 @@ def remove_profile_picture():
 
     try:
         bucket_name = 'profile_pictures'
-        storage.from_('profile_pictures').remove(
-            f'users/{request.current_user.id}/profile_picture.jpg',
+        storage.storage.from_(bucket_name).remove(
+            [f'users/{current_user.id}/profile_picture.jpg'],
         )
         return 'OK', 200
     except Exception as exc:

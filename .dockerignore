@@ -1,0 +1,30 @@
+# Local Python environments and caches
+.venv
+venv
+env
+__pycache__
+*.py[cod]
+.pytest_cache
+.mypy_cache
+.ruff_cache
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+
+# Local runtime/database files
+instance
+*.db
+*.sqlite
+*.sqlite3
+flask_session
+
+# VCS and editor files
+.git
+.github
+.vscode
+.idea
+
+# Local caches
+.cache
