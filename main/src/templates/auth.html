@@ -1,0 +1,252 @@
+{% extends "base_template/base.html" %}
+
+{% block title %}Account - rover-solutions{% endblock %}
+
+{% block content %}
+
+<!-- INLINE CSS -->
+<style>
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
+
+  body {
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    background: #ffffff;
+    color: #000000;
+    line-height: 1.5;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  /* NAVIGATION */
+  nav {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 24px 48px;
+    border-bottom: 1px solid #000000;
+  }
+
+  .nav-links {
+    display: flex;
+    gap: 28px;
+    font-size: 15px;
+  }
+
+  .nav-links a {
+    padding: 4px 0;
+    color: #000000;
+    background: none;
+    text-decoration: none;
+  }
+
+  /* AUTH CARD */
+  .auth_card {
+    width: 100%;
+    max-width: 420px;
+    margin: auto;
+    padding: 56px 40px;
+    text-align: center;
+  }
+
+  .auth_card h1 {
+    font-size: 32px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+
+  .auth_card p {
+    margin-top: 12px;
+    font-size: 15px;
+    color: #555555;
+  }
+
+  .auth_details {
+    margin-top: 32px;
+    border-top: 1px solid #000000;
+    text-align: left;
+  }
+
+  .auth_details div {
+    display: flex;
+    justify-content: space-between;
+    padding: 14px 0;
+    border-bottom: 1px solid #000000;
+    font-size: 15px;
+  }
+
+  .auth_details dt {
+    font-weight: 600;
+  }
+
+  .auth_details dd {
+    color: #555555;
+    word-break: break-all;
+  }
+
+  .auth_card form {
+    margin-top: 32px;
+  }
+
+  .auth_card button,
+  .auth_card .cta {
+    display: inline-block;
+    width: 100%;
+    padding: 14px 24px;
+    font-size: 16px;
+    font-weight: 600;
+    font-family: inherit;
+    border: 1px solid #000000;
+    border-radius: 0;
+    background: #000000;
+    color: #ffffff;
+    cursor: pointer;
+    transition: background 0.2s ease, color 0.2s ease;
+  }
+
+  .auth_card button:hover,
+  .auth_card .cta:hover {
+    background: #ffffff;
+    color: #000000;
+  }
+
+  .profile_remove_btn {
+    display: none;
+  }
+
+  .profile_remove_btn.visible {
+    display: inline-block;
+  }
+
+</style>
+
+<!-- NAVIGATION -->
+<nav>
+    <div class="nav-links">
+        <a href="{{ url_for('home.home_route') }}">Home</a>
+        <a href="{{ url_for('quotes.quotes_route') }}">Quotes</a>
+        {% if not current_user.is_authenticated %}
+        <a href="{{ url_for('login.login_route') }}">Log in</a>
+        <a href="{{ url_for('signup.signup') }}">Sign up</a>
+        {% endif %}
+    </div>
+</nav>
+
+<!-- AUTH / ACCOUNT -->
+<main class="auth_card">
+    {% if current_user.is_authenticated %}
+        <h1>Your account</h1>
+        <p>You are signed in.</p>
+
+        <dl class="auth_details">
+            <div>
+                <dt>Username</dt>
+                <dd>{{ current_user.username }}</dd>
+            </div>
+            <div>
+                <dt>Email</dt>
+                <dd>{{ current_user.email }}</dd>
+            </div>
+        </dl>
+
+        <!-- PROFILE PICTURE UPLOAD -->
+        <div class="profile_upload" style="margin-top: 24px; text-align: left;">
+            <h3 style="font-size: 16px; margin-bottom: 12px;">Profile Picture</h3>
+            <div style="display: flex; align-items: center; gap: 16px;">
+                <div id="profile_preview" style="width: 80px; height: 80px; border-radius: 50%; overflow: hidden; background: #000000; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                    <span style="color: #ffffff; font-size: 14px;">No photo</span>
+                </div>
+                <div style="display: flex; gap: 10px; align-items: center;">
+                    <input type="file" id="profile_file_input" accept="image/*" style="display: none;">
+                    <button id="profile_upload_btn" type="button" style="padding: 10px 20px; font-size: 14px; font-weight: 600; font-family: inherit; border: 1px solid #000000; border-radius: 0; background: #000000; color: #ffffff; cursor: pointer;">Upload</button>
+                    <button id="profile_remove_btn" type="button" class="profile_remove_btn" style="padding: 10px 20px; font-size: 14px; font-weight: 600; font-family: inherit; border: 1px solid #000000; border-radius: 0; background: #ffffff; color: #000000; cursor: pointer;">Remove</button>
+                </div>
+            </div>
+        </div>
+
+        <form method="post" action="{{ url_for('auth.logout') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit">Log out</button>
+        </form>
+
+        <!-- PROFILE PICTURE UPLOAD SCRIPT -->
+        <script>
+            const profile_file_input = document.getElementById('profile_file_input');
+            const profile_preview = document.getElementById('profile_preview');
+            const profile_upload_btn = document.getElementById('profile_upload_btn');
+            const profile_remove_btn = document.getElementById('profile_remove_btn');
+
+            profile_upload_btn.addEventListener('click', () => profile_file_input.click());
+            profile_file_input.addEventListener('change', async (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+
+                const formData = new FormData();
+                formData.append('profile_picture', file);
+
+                try {
+                    profile_upload_btn.disabled = true;
+                    profile_upload_btn.textContent = 'Uploading...';
+
+                    const response = await fetch('/api/profile-picture', {
+                        method: 'POST',
+                        body: formData,
+                    });
+
+                    if (response.ok) {
+                        profile_preview.innerHTML = '';
+                        const img = new Image();
+                        img.onload = () => {
+                            profile_preview.appendChild(img);
+                        };
+                        img.src = URL.createObjectURL(file);
+                    } else {
+                        alert('Upload failed. Please try again.');
+                    }
+                } catch (err) {
+                    alert('Error: ' + err.message);
+                } finally {
+                    profile_upload_btn.disabled = false;
+                    profile_upload_btn.textContent = 'Upload';
+                }
+            });
+
+            profile_remove_btn.addEventListener('click', async () => {
+                try {
+                    const response = await fetch('/api/profile-picture/remove', {
+                        method: 'DELETE',
+                    });
+
+                    if (response.ok) {
+                        profile_preview.innerHTML = '<span style="color: #ffffff; font-size: 14px;">No photo</span>';
+                        profile_remove_btn.style.display = 'none';
+                    } else {
+                        alert('Remove failed. Please try again.');
+                    }
+                } catch (err) {
+                    alert('Error: ' + err.message);
+                }
+            });
+        </script>
+    {% else %}
+        <h1>Authentication</h1>
+        <p>You are not signed in.</p>
+
+        <form method="get" action="{{ url_for('login.login_route') }}">
+            <button type="submit">Log in</button>
+        </form>
+    {% endif %}
+</main>
+
+
+
+{% endblock %}

@@ -6,6 +6,11 @@ __pycache__/
 # C extensions
 *.so
 
+# Markdown files
+*.md
+
+# MARKDOWN FILES USED FOR LOCAL
+
 # Distribution / packaging
 .Python
 build/
@@ -136,6 +141,14 @@ venv/
 ENV/
 env.bak/
 venv.bak/
+Makefile
+*.json
+*.yaml
+
+# Local runtime data
+instance/*.db
+instance/flask_session/
+flask_session/
 
 # Spyder project settings
 .spyderproject
