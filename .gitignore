@@ -8,6 +8,7 @@ __pycache__/
 
 # Markdown files
 *.md
+!README.md
 
 # MARKDOWN FILES USED FOR LOCAL
 
