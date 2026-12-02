@@ -8,11 +8,11 @@ class Accounts(UserMixin):
     :meth:`from_row`.
     """
 
-    def __init__(self, user_id, email, username, password_hash):
+    def __init__(self, user_id, email, username, password):
         self.user_id = user_id
         self.email = email
         self.username = username
-        self.password_hash = password_hash
+        self.password = password
 
     # Flask-Login reads the id through UserMixin.get_id().
     @property
@@ -25,5 +25,5 @@ class Accounts(UserMixin):
             user_id=row["user_id"],
             email=row["email"],
             username=row["username"],
-            password_hash=row["password_hash"],
+            password=row["password"],
         )

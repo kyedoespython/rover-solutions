@@ -132,7 +132,6 @@
 <nav>
     <div class="nav-links">
         <a href="{{ url_for('home.home_route') }}">Home</a>
-        <a href="{{ url_for('quotes.quotes_route') }}">Quotes</a>
         {% if not current_user.is_authenticated %}
         <a href="{{ url_for('login.login_route') }}">Log in</a>
         <a href="{{ url_for('signup.signup') }}">Sign up</a>

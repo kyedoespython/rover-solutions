@@ -81,10 +81,10 @@ def hash_password(raw_password: str) -> str:
     return generate_password_hash(raw_password)
 
 
-def verify_password(password_hash: str, raw_password: str) -> bool:
-    if not password_hash or not raw_password:
+def verify_password(password: str, raw_password: str) -> bool:
+    if not password or not raw_password:
         return False
-    return check_password_hash(password_hash, raw_password)
+    return check_password_hash(password, raw_password)
 
 
 def get_user_by_id(user_id) -> Accounts | None:

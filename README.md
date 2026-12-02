@@ -34,7 +34,7 @@
       <td>Display username</td>
     </tr>
     <tr>
-      <td><code>password_hash</code></td>
+      <td><code>password</code></td>
       <td>varchar(256)</td>
       <td>NOT NULL</td>
       <td>Hashed password</td>
@@ -42,7 +42,7 @@
   </tbody>
 </table>
 
-<h3><code>quotes</code></h3>
+<h3><code>contact_messages</code></h3>
 <table>
   <thead>
     <tr>
@@ -54,34 +54,28 @@
   </thead>
   <tbody>
     <tr>
-      <td><code>quote_id</code></td>
+      <td><code>id</code></td>
       <td>integer</td>
       <td>PRIMARY KEY</td>
-      <td>Unique quote identifier</td>
+      <td>Unique message identifier</td>
     </tr>
     <tr>
-      <td><code>quote_name</code></td>
-      <td>varchar(256)</td>
-      <td>UNIQUE, NOT NULL</td>
-      <td>Quote name</td>
+      <td><code>subject</code></td>
+      <td>varchar(200)</td>
+      <td>NOT NULL</td>
+      <td>Contact subject line</td>
     </tr>
     <tr>
-      <td><code>quote_content</code></td>
+      <td><code>message</code></td>
       <td>text</td>
       <td>NOT NULL</td>
-      <td>Quote body / content</td>
+      <td>Contact message body</td>
     </tr>
     <tr>
-      <td><code>quote_created_at</code></td>
+      <td><code>created_at</code></td>
       <td>timestamp</td>
       <td>NOT NULL, DEFAULT now()</td>
-      <td>Creation timestamp</td>
-    </tr>
-    <tr>
-      <td><code>quote_updated_at</code></td>
-      <td>timestamp</td>
-      <td>NOT NULL, DEFAULT now()</td>
-      <td>Last update timestamp</td>
+      <td>Submission timestamp</td>
     </tr>
   </tbody>
 </table>

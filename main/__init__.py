@@ -17,7 +17,6 @@ from .src.routes.authentication import auth_bp
 from .src.routes.contact import contact_bp
 from .src.routes.home import home_bp
 from .src.routes.login import login_bp
-from .src.routes.quotes import quotes_bp
 from .src.routes.signup import signup_bp
 from .src.services.user_services import get_user_by_id
 
