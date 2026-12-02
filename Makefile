@@ -1,4 +1,4 @@
-.PHONY: help run dev test migrate upgrade downgrade install clean
+.PHONY: help run dev test install clean
 
 APP_ENV ?= development
 export APP_ENV
@@ -9,9 +9,6 @@ help:
 	@echo "  make run       - Run locally with the debugger (development)"
 	@echo "  make dev       - Run in development mode"
 	@echo "  make test      - Run tests"
-	@echo "  make migrate   - Create a new migration"
-	@echo "  make upgrade   - Apply migrations"
-	@echo "  make downgrade - Rollback last migration"
 	@echo "  make clean     - Remove __pycache__ and .pyc files"
 
 install:
@@ -26,15 +23,6 @@ dev:
 
 test:
 	python -m pytest tests/ -v
-
-migrate:
-	flask --app main db migrate -m "$(msg)"
-
-upgrade:
-	flask --app main db upgrade
-
-downgrade:
-	flask --app main db downgrade
 
 clean:
 	python -c "import pathlib, shutil; [shutil.rmtree(d, ignore_errors=True) for d in pathlib.Path('.').rglob('__pycache__') if 'venv' not in d.parts]"

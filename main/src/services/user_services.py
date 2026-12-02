@@ -1,26 +1,15 @@
-# Account form checks (regex) and database access.
+# Account form checks (regex) and Supabase-backed database access.
 
 import re
 
-from sqlalchemy.exc import IntegrityError
+from postgrest.exceptions import APIError
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from main.extensions import db
+from main.extensions import get_supabase_client
 from main.src.models.user import Accounts
 
-# 3-32 characters, starting with a pronounceable letter pair, no keyboard mashing.
-USERNAME_RE = re.compile(
-    r"^(?!.*(.)\1{2})"
-    r"(?!.*(?:qwer|wert|erty|rtyu|tyui|yuio|uiop|asdf|sdfg|dfgh|fghj|ghjk|hjkl|zxcv|xcvb|cvbn|vbnm))"
-    r"(?=.{3,32}$)"
-    r"(?:[aeiou]"
-    r"|[bcdfghjklmnpqrstvwxyz](?![bcdfghjklmnpqrstvwxyz])"
-    r"|(?:bl|br|ch|cl|cr|dr|dw|fl|fr|gl|gr|kn|ph|pl|pr|ps|rh|sc|sh|sk|sl|sm|sn|sp|st|sw|th|tr|tw|wh|wr)[aeiou]"
-    r"|(?:chr|phr|sch|scr|shr|sph|spl|spr|squ|str|thr)[aeiou]"
-    r"|(?:schm|schn|schr|schw)[aeiou])"
-    r"[A-Za-z0-9_.-]+$",
-    re.IGNORECASE,
-)
+# 3-32 characters of letters, numbers, dots, underscores or hyphens.
+USERNAME_RE = re.compile(r"^[A-Za-z0-9_.-]{3,32}$")
 
 EMAIL_RE = re.compile(
     r"^(?=.{6,256}$)[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$"
@@ -46,8 +35,8 @@ def validate_username(value) -> str:
     username = _clean(value)
     if not USERNAME_RE.match(username):
         raise ValidationError(
-            "Username must be 3-32 characters, start with a letter and not look "
-            "like random typing.",
+            "Username must be 3-32 characters using letters, numbers, dots, "
+            "underscores or hyphens.",
             "username",
         )
     return username
@@ -100,16 +89,31 @@ def verify_password(password_hash: str, raw_password: str) -> bool:
 
 def get_user_by_id(user_id) -> Accounts | None:
     try:
-        return db.session.get(Accounts, int(user_id))
+        user_id = int(user_id)
     except (TypeError, ValueError):
         return None
+
+    client = get_supabase_client()
+    if client is None:
+        return None
+
+    res = client.table("accounts").select("*").eq("user_id", user_id).execute()
+    rows = res.data or []
+    return Accounts.from_row(rows[0]) if rows else None
 
 
 def get_user_by_email(email) -> Accounts | None:
     email = _clean(email).lower()
     if not email:
         return None
-    return Accounts.query.filter_by(email=email).first()
+
+    client = get_supabase_client()
+    if client is None:
+        return None
+
+    res = client.table("accounts").select("*").eq("email", email).execute()
+    rows = res.data or []
+    return Accounts.from_row(rows[0]) if rows else None
 
 
 # Validate, hash and insert a new account.
@@ -118,28 +122,51 @@ def create_user(*, username, email, password) -> Accounts:
     email = validate_email(email)
     password = validate_password(password)
 
-    existing = Accounts.query.filter(
-        (Accounts.email == email) | (Accounts.username == username)
-    ).first()
-    if existing is not None:
+    client = get_supabase_client()
+    if client is None:
+        raise RuntimeError(
+            "Supabase client is not configured. Set SUPABASE_URL and "
+            "SUPABASE_PUBLISHABLE_KEY."
+        )
+
+    table = client.table("accounts")
+
+    # Reject duplicates up front so the user sees a friendly message instead of
+    # a PostgREST unique-violation error.
+    email_taken = table.select("user_id").eq("email", email).execute().data
+    username_taken = table.select("user_id").eq("username", username).execute().data
+    if email_taken or username_taken:
         raise ValidationError(
             "An account with that email or username already exists.", "email"
         )
 
-    user = Accounts(
-        username=username,
-        email=email,
-        password_hash=hash_password(password),
-    )
-    db.session.add(user)
     try:
-        db.session.commit()
-    except IntegrityError:
-        db.session.rollback()
-        raise ValidationError(
-            "An account with that email or username already exists.", "email"
-        ) from None
+        res = (
+            table.insert(
+                {
+                    "username": username,
+                    "email": email,
+                    "password_hash": hash_password(password),
+                }
+            ).execute()
+        )
+    except APIError as exc:
+        # PostgREST reports unique violations with code 23505.
+        if exc.code == "23505":
+            raise ValidationError(
+                "An account with that email or username already exists.", "email"
+            ) from None
+        raise
 
+    row = (res.data or [None])[0]
+    if row:
+        return Accounts.from_row(row)
+
+    # Insert succeeded but no row was returned (e.g. RLS hides the result);
+    # read the account back by email.
+    user = get_user_by_email(email)
+    if user is None:
+        raise ValidationError("Account could not be created.", "email")
     return user
 
 

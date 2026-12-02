@@ -1,4 +1,4 @@
-from flask import Blueprint, current_app, redirect, render_template, url_for, request
+from flask import Blueprint, current_app, flash, redirect, render_template, url_for, request
 from flask_login import current_user, login_required, logout_user
 
 auth_bp = Blueprint('auth', __name__)
@@ -13,6 +13,7 @@ def auth_page():
 @login_required
 def logout():
     logout_user()
+    flash('You have been logged out.', 'success')
     return redirect(url_for('home.home_route'))
 
 
@@ -26,7 +27,7 @@ def upload_profile_picture():
     if file.filename == '':
         return 'Empty file', 400
 
-    storage = current_app.config.get('SUPABASE_STORAGE')
+    storage = current_app.config.get('SUPABASE')
     if storage is None:
         return 'Storage unavailable', 500
 
@@ -47,7 +48,7 @@ def upload_profile_picture():
 @auth_bp.route('/api/profile-picture/remove', methods=['DELETE'])
 @login_required
 def remove_profile_picture():
-    storage = current_app.config.get('SUPABASE_STORAGE')
+    storage = current_app.config.get('SUPABASE')
     if storage is None:
         return 'Storage unavailable', 500
 

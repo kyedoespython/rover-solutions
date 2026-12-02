@@ -1,17 +1,29 @@
 from flask_login import UserMixin
 
-from main.extensions import db
 
+class Accounts(UserMixin):
+    """A user account backed by the Supabase ``accounts`` table.
 
-class Accounts(UserMixin, db.Model):
-    __tablename__ = "accounts"
+    This is a plain object (no ORM) mapped from a PostgREST row via
+    :meth:`from_row`.
+    """
 
-    user_id = db.Column(db.Integer, primary_key=True)
-    email = db.Column(db.String(256), unique=True, nullable=False, index=True)
-    username = db.Column(db.String(128), unique=True, nullable=False)
-    password = db.Column(db.String(256), nullable=False)
+    def __init__(self, user_id, email, username, password_hash):
+        self.user_id = user_id
+        self.email = email
+        self.username = username
+        self.password_hash = password_hash
 
     # Flask-Login reads the id through UserMixin.get_id().
     @property
     def id(self):
         return self.user_id
+
+    @classmethod
+    def from_row(cls, row: dict) -> "Accounts":
+        return cls(
+            user_id=row["user_id"],
+            email=row["email"],
+            username=row["username"],
+            password_hash=row["password_hash"],
+        )

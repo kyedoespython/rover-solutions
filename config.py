@@ -8,10 +8,6 @@ load_dotenv(os.path.join(basedir, ".env"))
 INSTANCE_DIR = os.path.join(basedir, "instance")
 
 
-def _sqlite_uri(filename: str) -> str:
-    return "sqlite:///" + os.path.join(INSTANCE_DIR, filename)
-
-
 def _env_bool(name: str, default: bool = False) -> bool:
     raw = os.getenv(name)
     if raw is None:
@@ -19,19 +15,9 @@ def _env_bool(name: str, default: bool = False) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
-def _database_url(name: str) -> str | None:
-    url = os.getenv(name)
-    if url and url.startswith("postgres://"):
-        # Render/Heroku hand out the legacy scheme; SQLAlchemy 2 needs postgresql://
-        url = url.replace("postgres://", "postgresql://", 1)
-    return url
-
-
 # Settings shared by every environment.
 class Config:
     SECRET_KEY = os.getenv("SECRET_KEY") or "dev-only-insecure-secret-key"
-    SQLALCHEMY_DATABASE_URI = _database_url("DATABASE_URL") or _sqlite_uri("site.db")
-    SQLALCHEMY_TRACK_MODIFICATIONS = False
 
     # Server-side sessions (Flask-Session). create_app() downgrades this to
     # "filesystem" when Redis cannot be reached.
@@ -49,15 +35,10 @@ class Config:
 
 class DevelopmentConfig(Config):
     DEBUG = True
-    # Local development must never write to the production database.
-    SQLALCHEMY_DATABASE_URI = (
-        _database_url("DEV_DATABASE_URL") or _sqlite_uri("dev.db")
-    )
 
 
 class TestingConfig(Config):
     TESTING = True
-    SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
     WTF_CSRF_ENABLED = False
     RATELIMIT_ENABLED = False
     SESSION_TYPE = "filesystem"
@@ -65,12 +46,16 @@ class TestingConfig(Config):
 
 class ProductionConfig(Config):
     DEBUG = False
-    SQLALCHEMY_DATABASE_URI = _database_url("DATABASE_URL")
     SESSION_COOKIE_SECURE = True
 
     @classmethod
     def load_required(cls) -> None:
-        required = ("SECRET_KEY", "DATABASE_URL", "REDIS_URL")
+        required = (
+            "SECRET_KEY",
+            "REDIS_URL",
+            "SUPABASE_URL",
+            "SUPABASE_PUBLISHABLE_KEY",
+        )
         missing = [name for name in required if not os.getenv(name)]
         if missing:
             raise RuntimeError(

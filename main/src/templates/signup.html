@@ -1,6 +1,6 @@
 {% extends "base_template/base.html" %}
 
-{% block title %}Sign up - rover-solutions{% endblock %}
+{% block title %}rover-solutions{% endblock %}
 
 {% block content %}
 
@@ -38,29 +38,16 @@
 
   /* HOME LINK - TOP LEFT CORNER */
   .home_link {
-    display: inline-block;
-    margin: 0;
-    padding: 16px 24px 12px 0;
+    position: fixed;
+    top: 16px;
+    left: 24px;
     color: #000000;
     text-decoration: none;
     font-size: 15px;
     font-weight: 600;
   }
   .home_link:hover {
-    text-decoration: underline;
-  }
-
-  .form_errors {
-    margin-top: 20px;
-    padding: 10px 12px 10px 28px;
-    border: 1px solid #b00020;
-    color: #b00020;
-    font-size: 14px;
-    text-align: left;
-  }
-
-  .form_errors li + li {
-    margin-top: 4px;
+    text-decoration: none;
   }
 
   .alt_action {
@@ -69,7 +56,8 @@
   }
 
   .alt_action a {
-    border-bottom: 1px solid #000000;
+    border: none;
+    color: black;
   }
 
   .signup_card h1 {
@@ -138,22 +126,15 @@
 </style>
 
 <!-- SIGNUP FORM -->
+<a href="{{ url_for('home.home_route') }}" class="home_link">Home</a>
 <main class="signup_card">
-  <a href="{{ url_for('home.home_route') }}" class="home_link">Home</a>
-
   <h1>{{ signup_title }}</h1>
-    <p>{{ signup_body }}</p>
-    {% if errors %}
-    <ul class="form_errors" role="alert">
-        {% for message in errors %}<li>{{ message }}</li>{% endfor %}
-    </ul>
-    {% endif %}
     <form method="post">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div>
             <input type="text" id="username" name="username" autocomplete="username"
                    placeholder="Username"
-                   minlength="3" maxlength="32" pattern="[A-Za-z][A-Za-z0-9_.\-]{2,31}" required>
+                   minlength="3" maxlength="32" pattern="[A-Za-z0-9_.\-]{3,32}" required>
         </div>
         <div>
             <input type="email" id="email" name="email" autocomplete="email"

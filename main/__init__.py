@@ -6,17 +6,15 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from config import CONFIG_MAP, ProductionConfig
 from .extensions import (
     csrf,
-    db,
     limiter,
     login_manager,
-    migrate,
     redis_available,
     redis_client,
     sess,
-    get_supabase_storage_client,
+    get_supabase_client,
 )
-from .src.models.user import Accounts  # noqa: F401 - keeps the table visible to Alembic
 from .src.routes.authentication import auth_bp
+from .src.routes.contact import contact_bp
 from .src.routes.home import home_bp
 from .src.routes.login import login_bp
 from .src.routes.quotes import quotes_bp
@@ -63,18 +61,17 @@ def create_app(env: str | None = None) -> Flask:
         # Respect Render's forwarded scheme and client IP behind its proxy.
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
 
-    db.init_app(app)
-    migrate.init_app(app, db)
     csrf.init_app(app)
     limiter.init_app(app)
     sess.init_app(app)
 
-    # Initialize Supabase Storage client and store it in app config.
-    storage = get_supabase_storage_client()
-    if storage is not None:
-        app.config['SUPABASE_STORAGE'] = storage
+    # Initialize the Supabase client (database + storage) and store it in config.
+    supabase = get_supabase_client()
+    if supabase is not None:
+        app.config["SUPABASE"] = supabase
 
     app.register_blueprint(home_bp)
+    app.register_blueprint(contact_bp)
     app.register_blueprint(signup_bp)
     app.register_blueprint(login_bp)
     app.register_blueprint(auth_bp)

@@ -1,6 +1,6 @@
 from urllib.parse import urljoin, urlsplit
 
-from flask import Blueprint, redirect, render_template, request, url_for
+from flask import Blueprint, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_user
 
 from main.extensions import limiter
@@ -10,7 +10,6 @@ login_bp = Blueprint('login', __name__)
 
 LOGIN_PAGE = {
     'login_title': 'Log in',
-    'login_body': 'Log in to your existing account.',
 }
 
 
@@ -26,8 +25,8 @@ def _is_safe_next_url(target: str | None) -> bool:
     )
 
 
-def _page(errors: list[str] | None = None, status: int = 200):
-    return render_template('login.html', errors=errors or [], **LOGIN_PAGE), status
+def _page(status: int = 200):
+    return render_template('login.html', **LOGIN_PAGE), status
 
 
 @login_bp.route('/login', methods=['GET', 'POST'])
@@ -43,11 +42,13 @@ def login_route():
         )
         if user is not None:
             login_user(user)
+            flash('You have been logged in successfully.', 'success')
             next_url = request.args.get('next') or request.form.get('next')
             if _is_safe_next_url(next_url):
                 return redirect(next_url)
             return redirect(url_for('home.home_route'))
 
-        return _page(['Invalid email or password.'], 401)
+        flash('Invalid email or password.', 'error')
+        return _page(401)
 
     return _page()

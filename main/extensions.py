@@ -5,16 +5,12 @@ from dotenv import load_dotenv
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from flask_login import LoginManager
-from flask_migrate import Migrate
 from flask_session import Session
-from flask_sqlalchemy import SQLAlchemy
 from flask_wtf.csrf import CSRFProtect
 
 # for loading clients
 load_dotenv()
 
-db = SQLAlchemy()
-migrate = Migrate()
 login_manager = LoginManager()
 
 # Redis backs both the server-side sessions and the rate-limit counters.
@@ -35,20 +31,20 @@ limiter = Limiter(
     storage_uri=redis_url if redis_available else "memory://",
 )
 
-# Supabase Storage client (initialized lazily so it does not fail on first boot
-# if the env vars are not yet set).
-_supabase_storage = None
+# Supabase client (PostgREST database access + Storage), initialized lazily so
+# it does not fail on first boot if the env vars are not yet set.
+_supabase = None
 
 
-def get_supabase_storage_client():
-    """Return the Supabase Storage client, creating it on first call."""
-    global _supabase_storage
-    if _supabase_storage is None:
+def get_supabase_client():
+    """Return the shared Supabase client, creating it on first call."""
+    global _supabase
+    if _supabase is None:
         from supabase import create_client
 
         supabase_url = os.environ.get("SUPABASE_URL")
         supabase_key = os.environ.get("SUPABASE_PUBLISHABLE_KEY")
         if not supabase_url or not supabase_key:
             return None
-        _supabase_storage = create_client(supabase_url, supabase_key)
-    return _supabase_storage
+        _supabase = create_client(supabase_url, supabase_key)
+    return _supabase
