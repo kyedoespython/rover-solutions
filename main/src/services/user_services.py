@@ -87,6 +87,18 @@ def verify_password(password: str, raw_password: str) -> bool:
     return check_password_hash(password, raw_password)
 
 
+def hash_ip(ip_address: str) -> str:
+    # Hash an IP address for one-way, salted storage.
+    return generate_password_hash(ip_address)
+
+
+def verify_ip(ip_hash: str, ip_address: str) -> bool:
+    # Check that an IP address matches a stored hash.
+    if not ip_hash or not ip_address:
+        return False
+    return check_password_hash(ip_hash, ip_address)
+
+
 def get_user_by_id(user_id) -> Accounts | None:
     try:
         user_id = int(user_id)
@@ -117,7 +129,7 @@ def get_user_by_email(email) -> Accounts | None:
 
 
 # Validate, hash and insert a new account.
-def create_user(*, username, email, password) -> Accounts:
+def create_user(*, username, email, password, ip_address=None) -> Accounts:
     username = validate_username(username)
     email = validate_email(email)
     password = validate_password(password)
@@ -140,16 +152,16 @@ def create_user(*, username, email, password) -> Accounts:
             "An account with that email or username already exists.", "email"
         )
 
+    payload = {
+        "username": username,
+        "email": email,
+        "password": hash_password(password),
+    }
+    if ip_address:
+        payload["user_ip"] = hash_ip(ip_address)
+
     try:
-        res = (
-            table.insert(
-                {
-                    "username": username,
-                    "email": email,
-                    "password_hash": hash_password(password),
-                }
-            ).execute()
-        )
+        res = table.insert(payload).execute()
     except APIError as exc:
         # PostgREST reports unique violations with code 23505.
         if exc.code == "23505":
@@ -176,7 +188,53 @@ def authenticate_user(email, password) -> Accounts | None:
         return None
 
     user = get_user_by_email(email)
-    if user is None or not verify_password(user.password_hash, password):
+    if user is None or not verify_password(user.password, password):
         return None
 
     return user
+
+
+def update_user_ip(user, ip_address) -> None:
+    # Store the (hashed) IP address for the user's current session.
+    if user is None or not ip_address:
+        return
+
+    client = get_supabase_client()
+    if client is None:
+        return
+
+    (
+        client.table("accounts")
+        .update({"user_ip": hash_ip(ip_address)})
+        .eq("user_id", user.user_id)
+        .execute()
+    )
+
+
+def session_ip_matches(user, ip_address) -> bool:
+    # Cross-reference a user's stored IP with the given IP address.
+    #
+    # Returns True when the hashed user_ip stored on the account matches
+    # ip_address (i.e. the request originates from the same host the user was
+    # recorded from), so a valid session is not treated as a new visitor and
+    # incorrectly rate limited.
+    if user is None or not ip_address:
+        return False
+    return verify_ip(user.user_ip, ip_address)
+
+
+def clear_user_ip(user) -> None:
+    # Delete the stored IP address for a user (e.g. on logout/session expiry).
+    if user is None:
+        return
+
+    client = get_supabase_client()
+    if client is None:
+        return
+
+    (
+        client.table("accounts")
+        .update({"user_ip": None})
+        .eq("user_id", user.user_id)
+        .execute()
+    )

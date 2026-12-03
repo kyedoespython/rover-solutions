@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg-grad" x1="9.549150281252622%" y1="20.610737385376353%" x2="90.45084971874738%" y2="79.38926261462365%">
+        <stop offset="12%" stop-color="#EAFF00"/>
+        <stop offset="54%" stop-color="#E88915"/>
+      </linearGradient>
+    <clipPath id="canvas-clip">
+      <rect width="512" height="512" rx="256" ry="256"/>
+    </clipPath>
+  </defs>
+  <rect width="512" height="512" rx="256" ry="256" fill="url(#bg-grad)"  clip-path="url(#canvas-clip)"/>
+  <g clip-path="url(#canvas-clip)">
+    <g transform="rotate(0, 256, 256)">
+      
+      <text x="256" y="256" text-anchor="middle" dominant-baseline="central" font-family="'Raleway', sans-serif" font-weight="700" font-size="300" fill="#FFFFFF">F</text>
+    </g>
+  </g>
+</svg>

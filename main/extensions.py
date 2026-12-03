@@ -37,7 +37,6 @@ _supabase = None
 
 
 def get_supabase_client():
-    """Return the shared Supabase client, creating it on first call."""
     global _supabase
     if _supabase is None:
         from supabase import create_client

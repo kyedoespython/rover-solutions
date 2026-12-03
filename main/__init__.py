@@ -11,13 +11,15 @@ from .extensions import (
     redis_available,
     redis_client,
     sess,
-    get_supabase_client,
 )
-from .src.routes.authentication import auth_bp
-from .src.routes.contact import contact_bp
-from .src.routes.home import home_bp
-from .src.routes.login import login_bp
-from .src.routes.signup import signup_bp
+from .src.routes import (
+    auth_bp,
+    contact_bp,
+    home_bp,
+    login_bp,
+    payment_bp,
+    signup_bp,
+)
 from .src.services.user_services import get_user_by_id
 
 
@@ -64,20 +66,15 @@ def create_app(env: str | None = None) -> Flask:
     limiter.init_app(app)
     sess.init_app(app)
 
-    # Initialize the Supabase client (database + storage) and store it in config.
-    supabase = get_supabase_client()
-    if supabase is not None:
-        app.config["SUPABASE"] = supabase
-
     app.register_blueprint(home_bp)
     app.register_blueprint(contact_bp)
     app.register_blueprint(signup_bp)
     app.register_blueprint(login_bp)
     app.register_blueprint(auth_bp)
-    app.register_blueprint(quotes_bp)
+    app.register_blueprint(payment_bp)
 
     login_manager.init_app(app)
-    login_manager.login_view = "login.login_route"
+    login_manager.login_view = "login.login"
     login_manager.login_message = "You must be logged into an account to unlock this page"
     login_manager.login_message_category = "error"
 

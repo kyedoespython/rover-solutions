@@ -9,17 +9,14 @@ services:
     ports:
       - "${APP_PORT:-8000}:8000"
     environment:
-      APP_ENV: production
+      APP_ENV: development
       PORT: "8000"
-      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in your environment or .env file}
-      DATABASE_URL: postgresql+psycopg://rover:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your environment or .env file}@db:5432/rover
+      SECRET_KEY: ${SECRET_KEY:-local-development-only-change-me}
       REDIS_URL: redis://redis:6379/0
       SESSION_TYPE: redis
       SUPABASE_URL: ${SUPABASE_URL:-}
       SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:-}
     depends_on:
-      db:
-        condition: service_healthy
       redis:
         condition: service_healthy
     volumes:
@@ -32,21 +29,6 @@ services:
       start_period: 30s
     security_opt:
       - no-new-privileges:true
-
-  db:
-    image: postgres:17-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: rover
-      POSTGRES_USER: rover
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your environment or .env file}
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U rover -d rover"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
 
   redis:
     image: redis:7-alpine
@@ -62,5 +44,4 @@ services:
 
 volumes:
   app_instance:
-  postgres_data:
   redis_data:

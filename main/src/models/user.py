@@ -2,17 +2,16 @@ from flask_login import UserMixin
 
 
 class Accounts(UserMixin):
-    """A user account backed by the Supabase ``accounts`` table.
+    # A user account backed by the Supabase "accounts" table.
+    #
+    # This is a plain object (no ORM) mapped from a PostgREST row via from_row.
 
-    This is a plain object (no ORM) mapped from a PostgREST row via
-    :meth:`from_row`.
-    """
-
-    def __init__(self, user_id, email, username, password):
+    def __init__(self, user_id, email, username, password, user_ip=None):
         self.user_id = user_id
         self.email = email
         self.username = username
         self.password = password
+        self.user_ip = user_ip
 
     # Flask-Login reads the id through UserMixin.get_id().
     @property
@@ -26,4 +25,5 @@ class Accounts(UserMixin):
             email=row["email"],
             username=row["username"],
             password=row["password"],
+            user_ip=row.get("user_ip"),
         )

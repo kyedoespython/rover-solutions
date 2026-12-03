@@ -9,7 +9,7 @@ ENV VIRTUAL_ENV=/opt/venv \
 RUN python -m venv "$VIRTUAL_ENV"
 
 WORKDIR /build
-COPY requirements.txt ./
+COPY requirements-container.txt ./requirements.txt
 RUN pip install --upgrade pip \
     && pip install -r requirements.txt
 
@@ -19,7 +19,7 @@ ENV VIRTUAL_ENV=/opt/venv \
     PATH="/opt/venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    APP_ENV=production \
+    APP_ENV=development \
     PORT=8000
 
 RUN groupadd --system app \

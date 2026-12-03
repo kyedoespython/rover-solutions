@@ -13,7 +13,7 @@
   }
 
   body {
-    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-family: "Montserrat", sans-serif;
     background: #ffffff;
     color: #000000;
     line-height: 1.5;
@@ -91,6 +91,17 @@
     box-shadow: 0 0 0 1px #000000;
   }
 
+  .login_card select {
+    width: 100%;
+    padding: 13px 14px;
+    font-size: 15px;
+    font-family: inherit;
+    border: 1px solid #000000;
+    border-radius: 0;
+    background: #ffffff;
+    color: #000000;
+  }
+
   .login_card button {
     margin-top: 8px;
     padding: 14px 24px;
@@ -139,13 +150,19 @@
 <a href="{{ url_for('home.home_route') }}" class="home_link">Home</a>
 <main class="login_card">
   <h1>{{ login_title }}</h1>
-    <form method="post" action="{{ url_for('login.login_route', next=request.args.get('next')) }}">
+    <form method="post" action="{{ url_for('login.handle_login', next=request.args.get('next')) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div>
             <input type="email" id="email" name="email" autocomplete="email" placeholder="Email" required>
         </div>
         <div>
             <input type="password" id="password" name="password" autocomplete="current-password" placeholder="Password" required>
+        </div>
+        <div>
+            <select name="remember" id="remember">
+                <option value="no" selected>Remember me: No</option>
+                <option value="yes">Remember me: Yes</option>
+            </select>
         </div>
         <button type="submit">Log in</button>
     </form>

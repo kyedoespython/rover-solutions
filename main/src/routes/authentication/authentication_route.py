@@ -1,63 +1,103 @@
-from flask import Blueprint, current_app, flash, redirect, render_template, url_for, request
+import os
+import secrets
+from datetime import datetime, timezone
+
+from flask import current_app, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required, logout_user
 
-auth_bp = Blueprint('auth', __name__)
+from main.extensions import get_supabase_client
+from main.src.routes import auth_bp
+from main.src.services.user_services import clear_user_ip
 
 
-@auth_bp.route('/auth', methods=['GET'])
+def _generate_auth_code():
+    return secrets.randbelow(90_000_000) + 10_000_000
+
+
+def _send_auth_code(email, code):
+    import resend
+
+    api_key = os.environ.get("RESEND_API_KEY")
+    if not api_key:
+        current_app.logger.error("RESEND_API_KEY is not set; auth code was not sent.")
+        return
+
+    resend.api_key = api_key
+    try:
+        resend.Emails.send(
+            {
+                "from": "onboarding@resend.dev",
+                "to": [email],
+                "subject": "Your auth code",
+                "html": f"<p>Your auth code is <strong>{code}</strong>.</p>",
+            }
+        )
+    except Exception as exc:
+        current_app.logger.error("Failed to send auth code: %s", exc)
+
+
+@auth_bp.route("/auth", methods=["GET"])
 def auth_page():
-    return render_template('auth.html')
+    return render_template("auth.html")
 
 
-@auth_bp.route('/auth/logout', methods=['POST'])
+@auth_bp.route("/auth/send-code", methods=["POST"])
+def send_auth_code():
+    if not current_user.is_authenticated:
+        flash("You must be signed in to receive an auth code.", "error")
+        return redirect(url_for("auth.auth_page"))
+
+    code = _generate_auth_code()
+    _send_auth_code(current_user.email, code)
+
+    client = get_supabase_client()
+    if client is not None:
+        client.table("verification").upsert(
+            {
+                "auth_id": current_user.id,
+                "authentication_code": str(code),
+                "authenticated": False,
+            }
+        ).execute()
+
+    flash("auth code sent to your inbox", "success")
+    return redirect(url_for("auth.auth_page"))
+
+
+@auth_bp.route("/auth/verify", methods=["POST"])
+def verify_auth_code():
+    if not current_user.is_authenticated:
+        flash("Invalid auth code.", "error")
+        return redirect(url_for("auth.auth_page"))
+
+    entered = (request.form.get("auth_code") or "").strip()
+
+    client = get_supabase_client()
+    if client is None:
+        flash("Invalid auth code.", "error")
+        return redirect(url_for("auth.auth_page"))
+
+    res = client.table("verification").select("*").eq("auth_id", current_user.id).execute()
+    rows = res.data or []
+
+    if rows and str(rows[0].get("authentication_code")) == entered:
+        client.table("verification").update(
+            {
+                "authenticated": True,
+                "authenticated_at": datetime.now(timezone.utc).isoformat(),
+            }
+        ).eq("auth_id", current_user.id).execute()
+        flash("Authentication successful.", "success")
+    else:
+        flash("Invalid auth code.", "error")
+
+    return redirect(url_for("auth.auth_page"))
+
+
+@auth_bp.route("/auth/logout", methods=["POST"])
 @login_required
 def logout():
+    clear_user_ip(current_user)
     logout_user()
-    flash('You have been logged out.', 'success')
-    return redirect(url_for('home.home_route'))
-
-
-@auth_bp.route('/api/profile-picture', methods=['POST'])
-@login_required
-def upload_profile_picture():
-    if 'profile_picture' not in request.files:
-        return 'No file provided', 400
-
-    file = request.files['profile_picture']
-    if file.filename == '':
-        return 'Empty file', 400
-
-    storage = current_app.config.get('SUPABASE')
-    if storage is None:
-        return 'Storage unavailable', 500
-
-    try:
-        # Use the user's unique id (or a random string) as the storage path.
-        bucket_name = 'profile_pictures'
-        storage.storage.from_(bucket_name).upload(
-            f'users/{current_user.id}/{file.filename}',
-            file.read(),
-            file_options={'cacheControl': '3600s'},
-        )
-        return 'OK', 200
-    except Exception as exc:
-        current_app.logger.error('Profile picture upload failed: %s', exc)
-        return 'Upload failed', 500
-
-
-@auth_bp.route('/api/profile-picture/remove', methods=['DELETE'])
-@login_required
-def remove_profile_picture():
-    storage = current_app.config.get('SUPABASE')
-    if storage is None:
-        return 'Storage unavailable', 500
-
-    try:
-        bucket_name = 'profile_pictures'
-        storage.storage.from_(bucket_name).remove(
-            [f'users/{current_user.id}/profile_picture.jpg'],
-        )
-        return 'OK', 200
-    except Exception as exc:
-        current_app.logger.error('Profile picture removal failed: %s', exc)
-        return 'Remove failed', 500
+    flash("You have been logged out.", "success")
+    return redirect(url_for("home.home_route"))

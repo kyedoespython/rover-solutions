@@ -15,7 +15,7 @@
 
   /* BASE STYLES */
   body {
-    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-family:Cambria, Cochin, Georgia, Times, 'Times New Roman', serif;
     background: #ffffff;
     color: #000000;
     line-height: 1.5;
@@ -30,11 +30,15 @@
   }
 
   /* NAVIGATION */
-  nav {
+  .top_nav {
+    position: sticky;
+    top: 0;
+    z-index: 100;
     display: flex;
     align-items: center;
     justify-content: space-between;
     padding: 24px 48px;
+    background: #000000;
   }
 
   .nav-left {
@@ -48,21 +52,31 @@
     align-items: center;
   }
 
-  nav a {
-    color: #000000;
+  .top_nav a {
+    color: #ffffff;
     text-decoration: none;
     border: none;
     font-size: 15px;
     font-weight: 600;
   }
 
+  .nav-logo {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    height: 40px;
+    width: auto;
+  }
+
   /* MAIN PAGE */
   .home_page {
     flex: 1;
+    min-height: 100vh;
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: center;
-    padding: 48px;
+    padding: 100px 48px 48px;
     text-align: center;
   }
 
@@ -94,7 +108,8 @@
     display: inline-block;
     margin-top: 36px;
     padding: 15px 32px;
-    background: #000000;
+    background: #1b5be4;
+    border-radius: 4px;
     color: #ffffff;
     font-size: 16px;
     font-weight: 600;
@@ -102,18 +117,223 @@
   }
 
   .cta:hover {
+    background: #e02b1e;
+    color: #ffffff;
+    border: none;
+  }
+
+  /* DATA TYPES */
+  .data_types {
+    margin-top: 64px;
+    text-align: center;
+  }
+
+  .data_types h2 {
+    font-size: 28px;
+    font-weight: 700;
+    margin-bottom: 28px;
+  }
+
+  .data_type_grid {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    gap: 48px;
+    flex-wrap: wrap;
+  }
+
+  .data_type_item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .data_type_item img {
+    width: 56px;
+    height: 56px;
+  }
+
+  .data_type_item span {
+    font-size: 15px;
+    font-weight: 600;
+    color: #000000;
+  }
+
+  /* VISUALISATION SECTION */
+  .viz_section {
     background: #ffffff;
     color: #000000;
-    box-shadow: 0 0 0 1px #000000;
+    padding: 64px 48px;
+    text-align: center;
+  }
+
+  .viz_section h2 {
+    font-size: 32px;
+    font-weight: 700;
+  }
+
+  .viz_section p {
+    margin-top: 16px;
+    font-size: 16px;
+    color: #555555;
+    max-width: 640px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .viz_section h3 {
+    font-size: 20px;
+    font-weight: 700;
+    color: #000000;
+    margin-top: 32px;
+  }
+
+  .plot_select {
+    display: block;
+    margin: 16px auto 0;
+    padding: 12px 18px;
+    font-size: 18px;
+    font-family: inherit;
+    border: 1px solid #2C36B0;
+    border-radius: 6px;
+    background: #ffffff;
+    color: #000000;
+  }
+
+  .plot_display {
+    margin-top: 32px;
+  }
+
+  .plot_display img {
+    display: block;
+    max-width: 720px;
+    width: 100%;
+    height: auto;
+    margin: 0 auto;
+    border-radius: 8px;
+  }
+
+  /* SUBSCRIPTION SECTION */
+  .subscription_section {
+    background: #ffffff;
+    color: #000000;
+    padding: 64px 48px;
+    text-align: center;
+  }
+
+  .subscription_section h2 {
+    font-size: 32px;
+    font-weight: 700;
+  }
+
+  .subscription_section > p {
+    margin-top: 16px;
+    font-size: 16px;
+    color: #555555;
+    max-width: 640px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .tiers {
+    display: flex;
+    justify-content: center;
+    align-items: stretch;
+    gap: 40px;
+    max-width: 920px;
+    margin: 40px auto 0;
+    text-align: left;
+  }
+
+  .tier_block {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    max-width: 420px;
+    border: 1px solid #000000;
+    background-color: rgb(15, 146, 207);
+    color: white;
+    border-radius: 8px;
+    padding: 32px 28px;
+    transition: box-shadow 0.2s ease;
+  }
+
+  .tier_block:hover {
+    box-shadow: 0 0 20px 5px rgba(255, 255, 255, 0.7);
+  }
+
+  .tier_icon {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    width: 36px;
+    height: 36px;
+  }
+
+  .tier_block h3 {
+    font-size: 22px;
+    font-weight: 700;
+  }
+
+  .tier_price {
+    margin-top: 8px;
+    font-size: 32px;
+    font-weight: 800;
+  }
+
+  .tier_tagline {
+    margin-top: 4px;
+    font-size: 14px;
+    color: #000000;
+  }
+
+  .tier_block ul {
+    list-style: none;
+    margin-top: 24px;
+    margin-bottom: 24px;
+    padding: 0;
+  }
+
+  .tier_block li {
+    padding: 10px 0;
+    border-bottom: 1px solid #e0e0e0;
+    font-size: 15px;
+  }
+
+  .tier_block li:last-child {
+    border-bottom: none;
+  }
+
+  .plan_btn {
+    display: block;
+    margin-top: auto;
+    padding: 14px 24px;
+    font-size: 16px;
+    font-weight: 600;
+    font-family: inherit;
+    text-align: center;
+    color: #ffffff;
+    background: #000000;
+    border: 1px solid #000000;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: box-shadow 0.2s ease;
+  }
+
+  .plan_btn:hover {
+    box-shadow: 0 0 15px 4px rgba(255, 255, 255, 0.8);
   }
 </style>
 
 <!-- NAVIGATION -->
-<nav>
+<nav class="top_nav">
   <div class="nav-left">
     <a href="{{ url_for('signup.signup') }}">Sign up</a>
-    <a href="{{ url_for('login.login_route') }}">Log in</a>
+    <a href="{{ url_for('login.login') }}">Log in</a>
   </div>
+  <img class="nav-logo" src="{{ url_for('static', filename='Images/festre_logo.svg') }}" alt="Festre">
   <div class="nav-right">
     <a href="{{ url_for('contact.contact') }}">Contact</a>
   </div>
@@ -122,11 +342,114 @@
 <!-- HOME PAGE CONTAINER -->
 <div class="home_page">
     <section class="hero">
-        <h2>Get the results you need</h2>
+        <h1>Get the results you need with Festre</h1>
+        <p>Fast, accurate, and simplified for your needs</p>
         {% if not current_user.is_authenticated %}
-        <a href="{{ url_for('signup.signup') }}" class="cta">Get started</a>
+          <a href="{{ url_for('signup.signup') }}" class="cta">Get started</a>
         {% endif %}
+
+        <div class="data_types">
+            <h2>Supported data types</h2>
+            <div class="data_type_grid">
+                <div class="data_type_item">
+                    <img src="{{ url_for('static', filename='Images/CSV_ICON.png') }}" alt="CSV">
+                    <span>CSV files</span>
+                </div>
+                <div class="data_type_item">
+                    <img src="{{ url_for('static', filename='Images/EXCEL_ICON.png') }}" alt="Excel">
+                    <span>Excel spreadsheets</span>
+                </div>
+                <div class="data_type_item">
+                    <img src="{{ url_for('static', filename='Images/JSON_ICON.png') }}" alt="JSON">
+                    <span>JSON data</span>
+                </div>
+                <div class="data_type_item">
+                    <img src="{{ url_for('static', filename='Images/DATABASE_ICON.png') }}" alt="Database">
+                    <span>Database connections</span>
+                </div>
+            </div>
+        </div>
+  
     </section>
 </div>
+
+<!-- VISUALISATION SECTION -->
+<section class="viz_section">
+    <h2>What you can expect</h2>
+    <p>
+        rover-solutions is built to get you the results you need at fast speeds,
+        accurately and simplified for your needs. No more juggling spreadsheets,
+        manual calculations or guesswork. Everything comes together in one clear
+        data-driven view so you can make confident decisions and get on with the
+        work that matters. Take the interactive demo below for a spin and see
+        exactly what you'll be getting.
+    </p>
+    <h3>Select a plot</h3>
+    <select id="plot-select" class="plot_select">
+        <option value="{{ url_for('static', filename='Images/applicants_boxplot.png') }}" data-label="Boxplot">Boxplot</option>
+        <option value="{{ url_for('static', filename='Images/applicants_scatterplot.png') }}" data-label="Scatterplot">Scatterplot</option>
+        <option value="{{ url_for('static', filename='Images/applicants_lineplot.png') }}" data-label="Lineplot">Lineplot</option>
+        <option value="{{ url_for('static', filename='Images/applicants_displot.png') }}" data-label="Displot">Displot</option>
+        <option value="{{ url_for('static', filename='Images/applicants_relplot.png') }}" data-label="Relplot">Relplot</option>
+        <option value="{{ url_for('static', filename='Images/applicants_violinplot.png') }}" data-label="Violinplot">Violinplot</option>
+        <option value="{{ url_for('static', filename='Images/applicants_barplot.png') }}" data-label="Barplot">Barplot</option>
+        <option value="{{ url_for('static', filename='Images/applicants_piechart.png') }}" data-label="Piechart">Piechart</option>
+    </select>
+    <div class="plot_display">
+        <img id="plot-image" src="{{ url_for('static', filename='Images/applicants_boxplot.png') }}" alt="Boxplot of total applicants by job class">
+    </div>
+</section>
+
+<!-- SUBSCRIPTION SECTION -->
+<section class="subscription_section">
+    <h2>Choose your plan</h2>
+    <p>Choose a subscription plan that fits your needs and get access to all the features Festre has to offer.</p>
+    <div class="tiers">
+        <div class="tier_block">
+            <img class="tier_icon" src="{{ url_for('static', filename='Images/festre_free.svg') }}" alt="Free tier icon">
+            <h3>Festre Free</h3>
+            <p class="tier_price">£0</p>
+            <p class="tier_tagline">A full-featured 30-day trial.</p>
+            <ul>
+                <li>1 hour per day of voice-to-text pipeline usage</li>
+                <li>30 days from signup, then upgrade or export and leave</li>
+                <li>Uploads up to 10 MB &middot; CSV, Excel, JSON</li>
+                <li>Charts, tables, plain-English summaries</li>
+                <li>7-day history &middot; CSV export only &middot; 1 user</li>
+            </ul>
+            <a class="plan_btn" href="{{ url_for('payment.payment_page', plan='free') }}">Select plan</a>
+        </div>
+        <div class="tier_block">
+            <img class="tier_icon" src="{{ url_for('static', filename='Images/festre_pro.svg') }}" alt="Pro tier icon">
+            <h3>Festre Pro</h3>
+            <p class="tier_price">&pound;5.99/month</p>
+            <p class="tier_tagline">For daily, production use.</p>
+            <ul>
+                <li>Unlimited voice-to-text usage</li>
+                <li>Uploads up to 100 MB &middot; CSV, Excel, JSON, + Parquet</li>
+                <li>Unlimited history &middot; CSV, Excel, PDF, PNG export</li>
+                <li>Saved analyses &amp; templates</li>
+                <li>Up to 5 team seats &middot; priority processing</li>
+                <li>Priority support &middot; 99.5% uptime target</li>
+            </ul>
+            <a class="plan_btn" href="{{ url_for('payment.payment_page', plan='pro') }}">Select plan</a>
+        </div>
+    </div>
+</section>
+
+<script>
+    (function () {
+        const select = document.getElementById('plot-select');
+        const img = document.getElementById('plot-image');
+
+        if (select) {
+            select.addEventListener('change', function () {
+                const option = select.options[select.selectedIndex];
+                img.src = option.value;
+                img.alt = option.dataset.label + ' visualisation';
+            });
+        }
+    })();
+</script>
 
 {% endblock %}

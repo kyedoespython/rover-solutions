@@ -1,4 +1,5 @@
 import os
+from datetime import timedelta
 
 from dotenv import load_dotenv
 
@@ -31,6 +32,9 @@ class Config:
 
     # Flask-WTF
     WTF_CSRF_TIME_LIMIT = None
+
+    # Flask-Login "remember me" sessions last 7 days.
+    REMEMBER_COOKIE_DURATION = timedelta(days=7)
 
 
 class DevelopmentConfig(Config):

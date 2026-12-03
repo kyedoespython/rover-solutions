@@ -1,1 +1,0 @@
-the /routes/__init__.py package files contains the blueprints for the routes by name

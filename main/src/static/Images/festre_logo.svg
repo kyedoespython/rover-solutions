@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg-grad" x1="85.35533905932738%" y1="85.35533905932738%" x2="14.644660940672615%" y2="14.64466094067263%">
+        <stop offset="0%" stop-color="#EB1717"/>
+        <stop offset="100%" stop-color="#24D649"/>
+      </linearGradient>
+    <clipPath id="canvas-clip">
+      <rect width="512" height="512" rx="256" ry="256"/>
+    </clipPath>
+  </defs>
+  <rect width="512" height="512" rx="256" ry="256" fill="url(#bg-grad)"  clip-path="url(#canvas-clip)"/>
+  <g clip-path="url(#canvas-clip)">
+    <g transform="rotate(0, 256, 256)">
+      <text x="257" y="256" text-anchor="middle" dominant-baseline="central" font-family="'Sora', sans-serif" font-weight="700" font-size="300" fill="#111111">F</text><text x="257" y="257" text-anchor="middle" dominant-baseline="central" font-family="'Sora', sans-serif" font-weight="700" font-size="300" fill="#111111">F</text><text x="256" y="257" text-anchor="middle" dominant-baseline="central" font-family="'Sora', sans-serif" font-weight="700" font-size="300" fill="#111111">F</text><text x="255" y="256" text-anchor="middle" dominant-baseline="central" font-family="'Sora', sans-serif" font-weight="700" font-size="300" fill="#111111">F</text><text x="255" y="255" text-anchor="middle" dominant-baseline="central" font-family="'Sora', sans-serif" font-weight="700" font-size="300" fill="#111111">F</text><text x="256" y="255" text-anchor="middle" dominant-baseline="central" font-family="'Sora', sans-serif" font-weight="700" font-size="300" fill="#111111">F</text><text x="257" y="255" text-anchor="middle" dominant-baseline="central" font-family="'Sora', sans-serif" font-weight="700" font-size="300" fill="#111111">F</text>
+      <text x="256" y="256" text-anchor="middle" dominant-baseline="central" font-family="'Sora', sans-serif" font-weight="700" font-size="300" fill="#FFFFFF">F</text>
+    </g>
+  </g>
+</svg>
