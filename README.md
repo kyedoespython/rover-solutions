@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="display/public/favicon.svg" width="88" height="88" alt="Festre logo" />
+  <img src="display/src/assets/icons/festre_logo_black_white.svg" width="88" height="88" alt="Festre logo" />
   <h1>Festre</h1>
   <p><strong>Ask your data questions out loud.</strong></p>
   <p>Voice-to-text data analysis, built by <strong>Rover Solutions</strong>.</p>
