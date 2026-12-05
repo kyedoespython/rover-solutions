@@ -1,3 +1,7 @@
+# Frontend dependencies and build output
+display/node_modules
+display/dist
+
 # Local Python environments and caches
 .venv
 venv
@@ -11,7 +15,6 @@ __pycache__
 # Secrets and local configuration
 .env
 .env.*
-!.env.example
 
 # Local runtime/database files
 instance

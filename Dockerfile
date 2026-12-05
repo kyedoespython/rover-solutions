@@ -1,3 +1,12 @@
+# Build the React frontend.
+FROM node:22-slim AS frontend
+
+WORKDIR /build/display
+COPY display/package.json display/package-lock.json ./
+RUN npm ci
+COPY display/ ./
+RUN npm run build
+
 # Build native Python dependencies separately from the runtime image.
 FROM python:3.12-slim AS builder
 
@@ -30,6 +39,7 @@ RUN groupadd --system app \
 WORKDIR /app
 COPY --from=builder /opt/venv /opt/venv
 COPY --chown=app:app . .
+COPY --from=frontend /build/display/dist ./display/dist
 
 USER app
 EXPOSE 8000

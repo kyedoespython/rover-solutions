@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   width="32"
+   height="32"
+   viewBox="0 0 8.4666664 8.4666667"
+   version="1.1"
+   id="svg1"
+   inkscape:version="1.4.4 (dcaf3e7, 2026-05-05)"
+   sodipodi:docname="festre_logo_black_white.svg"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="namedview1"
+     pagecolor="#ffffff"
+     bordercolor="#999999"
+     borderopacity="1"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0"
+     inkscape:pagecheckerboard="false"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:document-units="cm"
+     showgrid="true"
+     inkscape:zoom="16.267265"
+     inkscape:cx="15.060921"
+     inkscape:cy="16.136701"
+     inkscape:window-width="1920"
+     inkscape:window-height="1009"
+     inkscape:window-x="1912"
+     inkscape:window-y="147"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="g3">
+    <inkscape:grid
+       id="grid1"
+       units="cm"
+       originx="0"
+       originy="0"
+       spacingx="9.9999997"
+       spacingy="10"
+       empcolor="#0099e5"
+       empopacity="0.30196078"
+       color="#0099e5"
+       opacity="0.14901961"
+       empspacing="5"
+       enabled="true"
+       visible="true" />
+  </sodipodi:namedview>
+  <defs
+     id="defs1" />
+  <g
+     inkscape:label="Layer 1"
+     inkscape:groupmode="layer"
+     id="layer1">
+    <g
+       id="g3"
+       transform="translate(0.37408971,0.03252954)">
+      <rect
+         style="fill:#000000;stroke-width:0.849678"
+         id="rect1"
+         width="7.8161592"
+         height="7.03686"
+         x="-8.1058302"
+         y="0.38074586"
+         ry="1.3045232"
+         transform="matrix(-5.9364287e-4,-0.99999982,0.99999961,-8.872387e-4,0,0)"
+         inkscape:transform-center-x="-0.083439616"
+         inkscape:transform-center-y="0.067959596" />
+      <ellipse
+         style="fill:#ffffff;stroke-width:0.245387"
+         id="path3"
+         cx="1.6346092"
+         cy="1.6427418"
+         rx="0.8213709"
+         ry="0.8132385" />
+      <ellipse
+         style="fill:#ffffff;stroke-width:0.245387"
+         id="path3-6"
+         cx="6.1421971"
+         cy="6.7033315"
+         rx="0.8213709"
+         ry="0.8132385" />
+      <text
+         xml:space="preserve"
+         style="font-size:4.79277px;writing-mode:lr-tb;direction:ltr;fill:#ffffff;stroke-width:0.399398"
+         x="2.5450797"
+         y="6.0254931"
+         id="text4"
+         transform="scale(1.0205588,0.97985534)"><tspan
+           sodipodi:role="line"
+           id="tspan4"
+           style="stroke-width:0.399398"
+           x="2.5450797"
+           y="6.0254931">F</tspan></text>
+    </g>
+  </g>
+</svg>

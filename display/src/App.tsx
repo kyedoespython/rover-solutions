@@ -1,0 +1,38 @@
+// Root component: wires the router, global providers, and page routes together.
+import { BrowserRouter, Route, Routes } from "react-router-dom";
+
+import { AuthProvider } from "./contexts/AuthProvider";
+import { FlashProvider } from "./contexts/FlashProvider";
+import AuthPage from "./pages/auth/AuthPage";
+import ContactPage from "./pages/contact/ContactPage";
+import HomePage from "./pages/home/HomePage";
+import LoginPage from "./pages/login/LoginPage";
+import NotFoundPage from "./pages/not-found/NotFoundPage";
+import PaymentPage from "./pages/payment/PaymentPage";
+import SignupPage from "./pages/signup/SignupPage";
+
+function App() {
+  return (
+    // BrowserRouter keeps the address bar in sync with the active page.
+    <BrowserRouter>
+      {/* Auth wraps flash state so any page can read the user and show messages. */}
+      <AuthProvider>
+        <FlashProvider>
+          <Routes>
+            {/* Frontend paths mirror the original Flask page routes. */}
+            <Route path="/" element={<HomePage />} />
+            <Route path="/contact" element={<ContactPage />} />
+            <Route path="/signup" element={<SignupPage />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/auth" element={<AuthPage />} />
+            <Route path="/payment" element={<PaymentPage />} />
+            {/* Unknown URLs render the 404 page instead of a blank screen. */}
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        </FlashProvider>
+      </AuthProvider>
+    </BrowserRouter>
+  );
+}
+
+export default App;

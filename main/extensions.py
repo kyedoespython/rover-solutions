@@ -42,7 +42,11 @@ def get_supabase_client():
         from supabase import create_client
 
         supabase_url = os.environ.get("SUPABASE_URL")
-        supabase_key = os.environ.get("SUPABASE_PUBLISHABLE_KEY")
+        # Prefer a server-only secret key. The publishable key is a fallback
+        # for local setups and only works when RLS policies allow it.
+        supabase_key = os.environ.get("SUPABASE_SECRET_KEY") or os.environ.get(
+            "SUPABASE_PUBLISHABLE_KEY"
+        )
         if not supabase_url or not supabase_key:
             return None
         _supabase = create_client(supabase_url, supabase_key)

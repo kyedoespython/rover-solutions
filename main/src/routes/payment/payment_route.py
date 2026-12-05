@@ -1,4 +1,4 @@
-from flask import flash, redirect, render_template, request, url_for
+from flask import jsonify, request
 
 from main.src.routes import payment_bp
 
@@ -8,14 +8,14 @@ PLANS = {
 }
 
 
-@payment_bp.route("/payment", methods=["GET", "POST"])
-def payment_page():
-    plan_key = request.args.get("plan", "free") or request.form.get("plan", "free")
+@payment_bp.route("/payment", methods=["POST"])
+def handle_payment():
+    plan_key = request.form.get("plan") or request.args.get("plan", "free") or "free"
     plan = PLANS.get(plan_key, PLANS["free"])
 
-    if request.method == "POST":
-        # No payment provider is configured yet.
-        flash("Payment provider is not configured yet.", "error")
-        return redirect(url_for("payment.payment_page", plan=plan_key))
-
-    return render_template("payment.html", plan=plan, plan_key=plan_key)
+    # No payment provider is configured yet.
+    return jsonify(
+        ok=False,
+        message=f"Payment provider is not configured yet for {plan['name']}.",
+        category="error",
+    )

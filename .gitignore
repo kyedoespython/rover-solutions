@@ -10,7 +10,9 @@ __pycache__/
 *.md
 !README.md
 
-# MARKDOWN FILES USED FOR LOCAL
+# React
+display/node_modules/
+display/dist/
 
 # Distribution / packaging
 .Python
@@ -136,6 +138,7 @@ celerybeat.pid
 # Environments
 .flaskenv
 .env
+.env.*
 .venv
 env/
 venv/
@@ -145,6 +148,14 @@ venv.bak/
 Makefile
 *.json
 *.yaml
+
+# Frontend config/manifest files must be versioned despite the broad ignores above.
+!display/package.json
+!display/package-lock.json
+!display/tsconfig.json
+!display/tsconfig.app.json
+!display/tsconfig.node.json
+!display/.oxlintrc.json
 
 # Local runtime data
 instance/*.db

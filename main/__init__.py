@@ -1,6 +1,7 @@
 import os
 
-from flask import Flask
+from flask import Flask, jsonify, request
+from flask_wtf.csrf import CSRFError
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from config import CONFIG_MAP, ProductionConfig
@@ -13,9 +14,10 @@ from .extensions import (
     sess,
 )
 from .src.routes import (
+    api_bp,
     auth_bp,
     contact_bp,
-    home_bp,
+    frontend_bp,
     login_bp,
     payment_bp,
     signup_bp,
@@ -36,11 +38,9 @@ def create_app(env: str | None = None) -> Flask:
     if config_class is ProductionConfig:
         config_class.load_required()
 
-    app = Flask(
-        __name__,
-        template_folder=os.path.join("src", "templates"),
-        static_folder=os.path.join("src", "static"),
-    )
+    # The React frontend is built into display/dist and served by the
+    # frontend blueprint, so Flask no longer owns templates or static files.
+    app = Flask(__name__, static_folder=None)
     app.config.from_object(config_class)
 
     # Sessions and rate limits live in Redis. When Redis is unreachable (for
@@ -66,20 +66,86 @@ def create_app(env: str | None = None) -> Flask:
     limiter.init_app(app)
     sess.init_app(app)
 
-    app.register_blueprint(home_bp)
-    app.register_blueprint(contact_bp)
-    app.register_blueprint(signup_bp)
-    app.register_blueprint(login_bp)
-    app.register_blueprint(auth_bp)
-    app.register_blueprint(payment_bp)
+    @app.after_request
+    def add_security_headers(response):
+        # Baseline hardening headers applied to every response. The CSP allows
+        # the bundled React app plus the Google Fonts stylesheet it loads.
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault(
+            "Referrer-Policy", "strict-origin-when-cross-origin"
+        )
+        response.headers.setdefault(
+            "Permissions-Policy",
+            "camera=(), geolocation=(), payment=(), microphone=(self)",
+        )
+        if request.path.startswith("/api/"):
+            # Session and CSRF responses must not be cached by shared proxies.
+            response.headers.setdefault("Cache-Control", "no-store")
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; "
+            "script-src 'self'; "
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+            "font-src 'self' https://fonts.gstatic.com; "
+            "img-src 'self' data:; "
+            "connect-src 'self'; "
+            "object-src 'none'; "
+            "base-uri 'self'; "
+            "form-action 'self'; "
+            "frame-ancestors 'none'",
+        )
+        if config_class is ProductionConfig and request.is_secure:
+            response.headers.setdefault(
+                "Strict-Transport-Security",
+                "max-age=31536000; includeSubDomains",
+            )
+        return response
+
+    @app.errorhandler(413)
+    def handle_request_too_large(error):
+        return jsonify(ok=False, errors=["Request is too large."]), 413
+
+    @app.errorhandler(429)
+    def handle_rate_limit(error):
+        return (
+            jsonify(
+                ok=False,
+                errors=["Too many requests. Please try again later."],
+            ),
+            429,
+        )
+
+    # JSON endpoints first, then the single-page application catch-all.
+    app.register_blueprint(api_bp, url_prefix="/api")
+    app.register_blueprint(signup_bp, url_prefix="/api")
+    app.register_blueprint(login_bp, url_prefix="/api")
+    app.register_blueprint(auth_bp, url_prefix="/api")
+    app.register_blueprint(contact_bp, url_prefix="/api")
+    app.register_blueprint(payment_bp, url_prefix="/api")
+    app.register_blueprint(frontend_bp)
 
     login_manager.init_app(app)
-    login_manager.login_view = "login.login"
-    login_manager.login_message = "You must be logged into an account to unlock this page"
-    login_manager.login_message_category = "error"
 
     @login_manager.user_loader
     def load_user(user_id: str):
         return get_user_by_id(user_id)
+
+    @login_manager.unauthorized_handler
+    def unauthorized():
+        return (
+            jsonify(ok=False, errors=["You must be logged in to do that."]),
+            401,
+        )
+
+    @app.errorhandler(CSRFError)
+    def handle_csrf_error(error: CSRFError):
+        return (
+            jsonify(
+                ok=False,
+                errors=["Your session expired. Please refresh and try again."],
+            ),
+            400,
+        )
 
     return app

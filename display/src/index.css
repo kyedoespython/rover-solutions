@@ -1,0 +1,41 @@
+/* Tailwind entry point and shared design tokens for the whole frontend. */
+@import "tailwindcss";
+
+/* Custom fonts exposed as Tailwind utilities: font-sans and font-cambria. */
+@theme {
+  --font-sans: "Montserrat", ui-sans-serif, system-ui, sans-serif;
+  --font-cambria: Cambria, Cochin, Georgia, "Times New Roman", serif;
+}
+
+/* Base element defaults applied before any Tailwind utility classes. */
+@layer base {
+  /* Let the app fill the viewport height. */
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  /* Global page colours and font. */
+  body {
+    @apply bg-white font-sans leading-normal text-black;
+  }
+
+  /* Links inherit their surrounding colour instead of the browser blue. */
+  a {
+    @apply text-inherit no-underline;
+  }
+
+  /* Images never overflow their container. */
+  img {
+    @apply max-w-full;
+  }
+
+  /* Form controls inherit the page's font family. */
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+}

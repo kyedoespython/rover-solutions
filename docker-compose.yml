@@ -9,13 +9,17 @@ services:
     ports:
       - "${APP_PORT:-8000}:8000"
     environment:
-      APP_ENV: development
+      APP_ENV: ${APP_ENV:-production}
       PORT: "8000"
-      SECRET_KEY: ${SECRET_KEY:-local-development-only-change-me}
+      # Fail closed: refuse to start with a known/default signing key.
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set to a strong random value}
       REDIS_URL: redis://redis:6379/0
       SESSION_TYPE: redis
       SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY:-}
       SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:-}
+      TRUSTED_HOSTS: ${TRUSTED_HOSTS:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
     depends_on:
       redis:
         condition: service_healthy

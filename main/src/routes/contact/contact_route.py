@@ -1,15 +1,10 @@
-from flask import current_app, flash, redirect, render_template, request, url_for
+from flask import current_app, jsonify, request
 
 from main.extensions import get_supabase_client, limiter
 from main.src.routes import contact_bp
 
 SUBJECT_MAX_LENGTH = 200
 MESSAGE_MAX_LENGTH = 5000
-
-
-@contact_bp.route("/contact", methods=["GET"])
-def contact():
-    return render_template("contact.html")
 
 
 @contact_bp.route("/contact", methods=["POST"])
@@ -19,22 +14,39 @@ def handle_contact():
     message = (request.form.get("message") or "").strip()
 
     if not subject:
-        flash("Please enter a subject.", "error")
-        return render_template("contact.html"), 400
+        return jsonify(ok=False, errors=["Please enter a subject."]), 400
     if len(subject) > SUBJECT_MAX_LENGTH:
-        flash(f"Subject must be {SUBJECT_MAX_LENGTH} characters or fewer.", "error")
-        return render_template("contact.html"), 400
+        return (
+            jsonify(
+                ok=False,
+                errors=[
+                    f"Subject must be {SUBJECT_MAX_LENGTH} characters or fewer."
+                ],
+            ),
+            400,
+        )
     if not message:
-        flash("Please enter a message.", "error")
-        return render_template("contact.html"), 400
+        return jsonify(ok=False, errors=["Please enter a message."]), 400
     if len(message) > MESSAGE_MAX_LENGTH:
-        flash(f"Message must be {MESSAGE_MAX_LENGTH} characters or fewer.", "error")
-        return render_template("contact.html"), 400
+        return (
+            jsonify(
+                ok=False,
+                errors=[
+                    f"Message must be {MESSAGE_MAX_LENGTH} characters or fewer."
+                ],
+            ),
+            400,
+        )
 
     client = get_supabase_client()
     if client is None:
-        flash("Unable to send your message. Please try again.", "error")
-        return render_template("contact.html"), 500
+        return (
+            jsonify(
+                ok=False,
+                errors=["Unable to send your message. Please try again."],
+            ),
+            500,
+        )
 
     try:
         client.table("contact").insert(
@@ -42,8 +54,16 @@ def handle_contact():
         ).execute()
     except Exception as exc:
         current_app.logger.error("Failed to store contact message: %s", exc)
-        flash("Unable to send your message. Please try again.", "error")
-        return render_template("contact.html"), 500
+        return (
+            jsonify(
+                ok=False,
+                errors=["Unable to send your message. Please try again."],
+            ),
+            500,
+        )
 
-    flash("Thank you! Your message has been received.", "success")
-    return redirect(url_for("contact.contact"))
+    return jsonify(
+        ok=True,
+        message="Thank you! Your message has been received.",
+        category="success",
+    )
