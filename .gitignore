@@ -152,6 +152,7 @@ Makefile
 *.yaml
 
 # Frontend config/manifest files must be versioned despite the broad ignores above.
+!render.yaml
 !display/src/lib/
 !display/src/lib/**
 !display/package.json

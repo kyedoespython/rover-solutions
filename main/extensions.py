@@ -1,4 +1,7 @@
+import logging
 import os
+import time
+from urllib.parse import urlsplit
 
 import redis
 from dotenv import load_dotenv
@@ -11,18 +14,57 @@ from flask_wtf.csrf import CSRFProtect
 # for loading clients
 load_dotenv()
 
+logger = logging.getLogger(__name__)
+
 login_manager = LoginManager()
 
 # Redis backs both the server-side sessions and the rate-limit counters.
 redis_url = os.environ.get("REDIS_URL") or "redis://127.0.0.1:6379"
-redis_client = redis.from_url(redis_url, socket_connect_timeout=1)
+
+
+def _redacted_redis_url(url: str) -> str:
+    """scheme://host:port only - never surface credentials in logs or errors."""
+    try:
+        parts = urlsplit(url)
+        return f"{parts.scheme or 'redis'}://{parts.hostname or '?'}:{parts.port or 6379}"
+    except ValueError:
+        return "<invalid REDIS_URL>"
+
+
+redis_endpoint = _redacted_redis_url(redis_url)
+redis_client = None
+redis_available = False
+redis_error: str | None = None
 
 try:
-    redis_client.ping()
-    redis_available = True
-except (redis.RedisError, OSError):
+    redis_client = redis.from_url(redis_url, socket_connect_timeout=5)
+except (redis.RedisError, OSError, ValueError) as exc:
+    # Malformed REDIS_URL (bad scheme/port) - reported via redis_error so
+    # production fails with a clear message instead of a raw import crash.
+    redis_error = f"{type(exc).__name__}: {exc}"
+else:
+    # Probe at import (each Gunicorn worker does this). Production deploys
+    # can race a still-starting Key Value instance, so allow a bounded
+    # window for Redis to become reachable; development keeps one instant
+    # probe so local boot stays fast when no local Redis is running.
+    _wait_seconds = 30 if os.environ.get("APP_ENV", "").lower() == "production" else 0
+    _deadline = time.monotonic() + _wait_seconds
+    while True:
+        try:
+            redis_client.ping()
+            redis_available = True
+            break
+        except (redis.RedisError, OSError) as exc:
+            redis_error = f"{type(exc).__name__}: {exc}"
+            if time.monotonic() >= _deadline:
+                break
+            time.sleep(1)
+
+if not redis_available:
     # Local dev without Redis: fall back to in-memory limits and file sessions.
-    redis_available = False
+    logger.warning(
+        "Redis at %s is not reachable (%s).", redis_endpoint, redis_error
+    )
 
 sess = Session()
 csrf = CSRFProtect()

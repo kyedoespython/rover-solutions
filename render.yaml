@@ -1,0 +1,37 @@
+services:
+  - type: web
+    name: rover-solutions
+    # Must match the Key Value instance below: the internal redis://red-...
+    # connection string only resolves within the same region + workspace.
+    # Frankfurt = Germany, chosen to match the manually created services.
+    region: frankfurt
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: SECRET_KEY
+        generateValue: true
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: rover-cache
+          property: connectionString
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: TRUSTED_HOSTS
+        sync: false
+
+  - type: keyvalue
+    name: rover-cache
+    region: frankfurt
+    plan: free
+    ipAllowList: []
