@@ -55,13 +55,22 @@ def create_app(env: str | None = None) -> Flask:
     app.config["SESSION_REDIS"] = redis_client
     if app.config.get("SESSION_TYPE", "").lower() == "redis" and not redis_available:
         if config_class is ProductionConfig:
+            if "://127.0.0.1" in redis_endpoint or "://localhost" in redis_endpoint:
+                hint = (
+                    "REDIS_URL points at localhost, where no Redis runs "
+                    "inside the container; on Render set it to the Key "
+                    "Value internal connection string (redis://red-...:6379)."
+                )
+            else:
+                hint = (
+                    "Check that REDIS_URL is the Key Value internal "
+                    "connection string (redis://red-...:6379), that the "
+                    "web service and the Key Value instance are in the "
+                    "same region, and that the instance is running."
+                )
             raise RuntimeError(
                 "Redis is required in production but is not reachable "
-                f"at {redis_endpoint} ({redis_error}). Check that REDIS_URL "
-                "is the Key Value internal connection string "
-                "(redis://red-...:6379), that the web service and the "
-                "Key Value instance are in the same region, and that "
-                "the instance is running."
+                f"at {redis_endpoint} ({redis_error}). {hint}"
             )
         app.logger.warning(
             "Redis is not reachable - falling back to filesystem sessions."
