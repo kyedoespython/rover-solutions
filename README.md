@@ -389,9 +389,40 @@ rover-solutions/
 docker compose up --build
 ```
 
-The image builds the React bundle in a Node stage, installs the Python runtime in a separate stage, and serves the app with Gunicorn on port `8000`.
+The image builds the React bundle in a Node stage, installs the Python runtime in a separate stage, and serves the app with Gunicorn on port `8000`. The container binds to `$PORT` (default `8000`), runs with `APP_ENV=production`, and boots through `wsgi:app`.
 
-### Production
+### Render
+
+Render runs this project as a **Docker** service — select **Docker** as the runtime/language when creating the service. Render detects the root `Dockerfile` automatically, so no build or start command is needed.
+
+1. Push the repository to GitHub.
+2. In Render, choose **New → Web Service** and connect the repository.
+3. Set **Language** to **Docker**. Leave the Dockerfile path as `Dockerfile` and the Docker context as the repository root.
+4. Create a **Key Value** (Redis-compatible) instance in the same region and copy its **internal** connection string.
+5. Add the environment variables below on the web service.
+6. Set **Health Check Path** to `/`.
+7. Deploy.
+
+| Variable | Value |
+|---|---|
+| `SECRET_KEY` | Generate a long random value (Render can generate one). |
+| `REDIS_URL` | Internal connection string from the Render Key Value instance. |
+| `SUPABASE_URL` | Your Supabase project URL. |
+| `SUPABASE_SECRET_KEY` | Server-only Supabase key (preferred). |
+| `SUPABASE_PUBLISHABLE_KEY` | Optional fallback; requires RLS policies for `anon`. |
+| `RESEND_API_KEY` | Resend API key for verification emails. |
+| `TRUSTED_HOSTS` | Your public hostname(s), including the `*.onrender.com` host, e.g. `festre.onrender.com,www.festre.com`. Leave unset to skip Host-header checks. |
+| `APP_ENV` | `production` (already the image default). |
+
+Notes:
+
+- Render injects `PORT`; Gunicorn binds to it automatically.
+- TLS terminates at Render's proxy and `ProxyFix` reads `X-Forwarded-*`, so secure session cookies and HSTS work.
+- Production refuses to start if `SECRET_KEY`, `REDIS_URL`, `SUPABASE_URL`, or a Supabase key is missing.
+- `WEB_CONCURRENCY` can override the default of 2 Gunicorn workers.
+- Free web instances sleep after inactivity; the Redis-backed sessions survive restarts.
+
+### Bare metal
 
 ```bash
 APP_ENV=production gunicorn --bind 0.0.0.0:8000 --workers 2 wsgi:app

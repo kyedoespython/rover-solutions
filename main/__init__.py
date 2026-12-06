@@ -43,6 +43,10 @@ def create_app(env: str | None = None) -> Flask:
     app = Flask(__name__, static_folder=None)
     app.config.from_object(config_class)
 
+    @app.get("/healthz")
+    def healthz():
+        return jsonify(status="ok"), 200
+
     # Sessions and rate limits live in Redis. When Redis is unreachable (for
     # example local development) fall back to the filesystem so the app still
     # runs instead of failing every request.
