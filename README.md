@@ -368,7 +368,7 @@ rover-solutions/
     </tr>
     <tr>
       <td><code>accounts</code></td>
-      <td><code>user_id</code>, <code>email</code>, <code>username</code>, <code>password</code>, <code>user_ip</code></td>
+      <td><code>user_id</code>, <code>email</code>, <code>username</code>, <code>password</code>, <code>user_Ip</code></td>
     </tr>
     <tr>
       <td><code>verification</code></td>

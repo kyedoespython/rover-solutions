@@ -1,16 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 
+import { PasswordField } from "../../components/forms/PasswordField";
+import { buttonClass, headingClass, inputClass } from "../../components/forms/authStyles";
 import { HomeLink } from "../../components/navigation/HomeLink";
 import { useAuth } from "../../contexts/auth";
 import { useFlash } from "../../contexts/flash";
 import { postForm } from "../../lib/api";
-
-// Shared form styling: square black-bordered inputs to match the original design.
-const inputClass =
-  "w-full rounded-none border border-black bg-white px-3.5 py-[13px] font-[inherit] text-[15px] text-black focus:outline-none focus:ring-1 focus:ring-black";
-const buttonClass =
-  "mt-2 rounded-none border border-black bg-black px-6 py-3.5 font-[inherit] text-base font-semibold text-white transition-colors duration-200 hover:bg-white hover:text-black disabled:cursor-not-allowed disabled:opacity-[0.65]";
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -20,7 +16,7 @@ export default function LoginPage() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [remember, setRemember] = useState("no");
+  const [remember, setRemember] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   // Optional post-login destination carried in the URL (?next=...).
@@ -39,7 +35,7 @@ export default function LoginPage() {
       const result = await postForm("/api/login", {
         email,
         password,
-        remember,
+        remember: remember ? "yes" : "no",
         next: nextUrl,
       });
 
@@ -60,11 +56,12 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-white font-sans leading-normal text-black">
-      <HomeLink />
+    <div className="flex min-h-screen flex-col bg-black font-sans leading-normal text-white">
+      <HomeLink tone="light" />
 
       <main className="m-auto w-full max-w-[420px] px-10 py-14 text-center">
-        <h1 className="text-[32px] font-bold tracking-[-0.01em]">Log in</h1>
+        <h1 className={headingClass}>Log in</h1>
+        <p className="mt-3 text-[15px] text-white/60">Welcome back.</p>
 
         <form className="mt-8 flex flex-col gap-[18px]" onSubmit={handleSubmit}>
           <input
@@ -78,35 +75,48 @@ export default function LoginPage() {
             onChange={(event) => setEmail(event.target.value)}
             required
           />
-          <input
-            className={inputClass}
-            type="password"
+          <PasswordField
             id="password"
             name="password"
             autoComplete="current-password"
             placeholder="Password"
             value={password}
-            onChange={(event) => setPassword(event.target.value)}
+            onChange={setPassword}
             required
           />
-          <select
-            className={inputClass}
-            name="remember"
-            id="remember"
-            value={remember}
-            onChange={(event) => setRemember(event.target.value)}
-          >
-            <option value="no">Remember me: No</option>
-            <option value="yes">Remember me: Yes</option>
-          </select>
+
+          {/* Remember-me toggle: a compact switch instead of a dropdown. */}
+          <div className="flex justify-center">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={remember}
+              onClick={() => setRemember((current) => !current)}
+              className="group flex items-center gap-2.5 rounded-full py-1 pl-1 pr-3.5 text-sm text-white/70 transition-colors hover:text-white focus:outline-none"
+            >
+              <span
+                className={`relative h-[22px] w-[38px] rounded-full transition-colors ${
+                  remember ? "bg-white" : "bg-white/20"
+                }`}
+              >
+                <span
+                  className={`absolute left-[3px] top-[3px] h-4 w-4 rounded-full transition-transform ${
+                    remember ? "translate-x-4 bg-black" : "translate-x-0 bg-white"
+                  }`}
+                />
+              </span>
+              Remember me
+            </button>
+          </div>
+
           <button className={buttonClass} type="submit" disabled={submitting}>
             {submitting ? "Logging in…" : "Log in"}
           </button>
         </form>
 
-        <p className="mt-5 text-sm leading-normal">
+        <p className="mt-5 text-sm leading-normal text-white/60">
           New here?{" "}
-          <Link to="/signup" className="text-black no-underline">
+          <Link to="/signup" className="font-semibold text-white underline-offset-4 hover:underline">
             Create an account
           </Link>
         </p>

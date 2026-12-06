@@ -156,9 +156,9 @@ def create_user(*, username, email, password, ip_address=None) -> Accounts:
         "username": username,
         "email": email,
         "password": hash_password(password),
+        # The column is NOT NULL, so always store a (hashed) IP.
+        "user_Ip": hash_ip(ip_address or ""),
     }
-    if ip_address:
-        payload["user_ip"] = hash_ip(ip_address)
 
     try:
         res = table.insert(payload).execute()
@@ -205,7 +205,7 @@ def update_user_ip(user, ip_address) -> None:
 
     (
         client.table("accounts")
-        .update({"user_ip": hash_ip(ip_address)})
+        .update({"user_Ip": hash_ip(ip_address)})
         .eq("user_id", user.user_id)
         .execute()
     )
@@ -225,6 +225,7 @@ def session_ip_matches(user, ip_address) -> bool:
 
 def clear_user_ip(user) -> None:
     # Delete the stored IP address for a user (e.g. on logout/session expiry).
+    # The column is NOT NULL, so clear it to an empty string rather than null.
     if user is None:
         return
 
@@ -234,7 +235,7 @@ def clear_user_ip(user) -> None:
 
     (
         client.table("accounts")
-        .update({"user_ip": None})
+        .update({"user_Ip": ""})
         .eq("user_id", user.user_id)
         .execute()
     )

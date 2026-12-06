@@ -25,5 +25,5 @@ class Accounts(UserMixin):
             email=row["email"],
             username=row["username"],
             password=row["password"],
-            user_ip=row.get("user_ip"),
+            user_ip=row.get("user_Ip"),
         )

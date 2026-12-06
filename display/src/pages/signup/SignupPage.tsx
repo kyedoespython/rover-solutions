@@ -1,15 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
+import { PasswordField } from "../../components/forms/PasswordField";
+import { buttonClass, headingClass, inputClass } from "../../components/forms/authStyles";
 import { HomeLink } from "../../components/navigation/HomeLink";
 import { useFlash } from "../../contexts/flash";
 import { postForm } from "../../lib/api";
-
-// Shared form styling: square black-bordered inputs to match the original design.
-const inputClass =
-  "w-full rounded-none border border-black bg-white px-3.5 py-[13px] font-[inherit] text-[15px] text-black focus:outline-none focus:ring-1 focus:ring-black";
-const buttonClass =
-  "mt-2 rounded-none border-0 bg-black px-6 py-3.5 font-[inherit] text-base font-semibold text-white transition-colors duration-200 hover:bg-white hover:text-black hover:shadow-[0_0_0_1px_#000000] disabled:cursor-not-allowed disabled:opacity-[0.65]";
 
 export default function SignupPage() {
   const navigate = useNavigate();
@@ -48,11 +44,14 @@ export default function SignupPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-white font-sans leading-normal text-black">
-      <HomeLink />
+    <div className="flex min-h-screen flex-col bg-black font-sans leading-normal text-white">
+      <HomeLink tone="light" />
 
       <main className="m-auto w-full max-w-[420px] px-10 py-14 text-center">
-        <h1 className="text-[32px] font-bold tracking-[-0.01em]">Create an account</h1>
+        <h1 className={headingClass}>Create an account</h1>
+        <p className="mt-3 text-[15px] text-white/60">
+          Start analysing your data out loud.
+        </p>
 
         <form className="mt-8 flex flex-col gap-[18px]" onSubmit={handleSubmit}>
           <input
@@ -80,16 +79,14 @@ export default function SignupPage() {
             onChange={(event) => setEmail(event.target.value)}
             required
           />
-          <input
-            className={inputClass}
-            type="password"
+          <PasswordField
             id="password"
             name="password"
             autoComplete="new-password"
             placeholder="Password"
             minLength={8}
             value={password}
-            onChange={(event) => setPassword(event.target.value)}
+            onChange={setPassword}
             required
           />
           <button className={buttonClass} type="submit" disabled={submitting}>
@@ -97,9 +94,9 @@ export default function SignupPage() {
           </button>
         </form>
 
-        <p className="mt-5 text-sm leading-normal">
+        <p className="mt-5 text-sm leading-normal text-white/60">
           Already have an account?{" "}
-          <Link to="/login" className="text-black no-underline">
+          <Link to="/login" className="font-semibold text-white underline-offset-4 hover:underline">
             Log in
           </Link>
         </p>

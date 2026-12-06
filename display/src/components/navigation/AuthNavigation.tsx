@@ -2,8 +2,8 @@ import { Link } from "react-router-dom";
 
 import { useAuth } from "../../contexts/auth";
 
-// Compact link styling shared by the account-page header.
-const linkClass = "py-1 text-black no-underline";
+// Compact link styling shared by the account-page header (light on dark).
+const linkClass = "py-1 text-white/70 no-underline transition-colors hover:text-white";
 
 export function AuthNavigation() {
   const { user } = useAuth();
