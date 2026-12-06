@@ -1,0 +1,120 @@
+// Small fetch wrapper around the Flask JSON API under /api.
+export type FlashCategory = "success" | "error";
+
+export type SessionUser = {
+  username: string;
+  email: string;
+};
+
+export type SessionResponse = {
+  authenticated: boolean;
+  user: SessionUser | null;
+};
+
+// Shape of every JSON response returned by the POST endpoints.
+export type ApiResponse = {
+  ok: boolean;
+  message?: string;
+  category?: FlashCategory;
+  errors?: string[];
+  redirect?: string;
+};
+
+// Cached CSRF token; null means "not fetched yet" (or the session expired).
+let csrfToken: string | null = null;
+
+async function getCsrfToken(): Promise<string> {
+  // Reuse the token for the lifetime of the page to avoid an extra request per form.
+  if (csrfToken) {
+    return csrfToken;
+  }
+
+  const response = await fetch("/api/csrf", {
+    credentials: "same-origin",
+    headers: { Accept: "application/json" },
+  });
+
+  if (!response.ok) {
+    throw new Error("Could not start a secure session. Please refresh and try again.");
+  }
+
+  const data = (await response.json()) as { csrf_token: string };
+  csrfToken = data.csrf_token;
+  return csrfToken;
+}
+
+async function sendForm(
+  path: string,
+  values: Record<string, string>,
+  token: string,
+): Promise<{ status: number; data: ApiResponse | null }> {
+  // Flask-WTF expects classic form encoding, so send URL-encoded key/value pairs.
+  const body = new URLSearchParams();
+
+  Object.entries(values).forEach(([key, value]) => {
+    body.append(key, value);
+  });
+
+  const response = await fetch(path, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-CSRFToken": token,
+    },
+    body,
+  });
+
+  // Non-JSON error pages are normalised to null by the catch.
+  const data = (await response.json().catch(() => null)) as ApiResponse | null;
+
+  return { status: response.status, data };
+}
+
+function isCsrfFailure(status: number, data: ApiResponse | null): boolean {
+  // The backend reports an expired/invalid token as a 400 with a matching message.
+  return (
+    status === 400 &&
+    Boolean(data?.errors?.some((error) => /csrf|session expired/i.test(error)))
+  );
+}
+
+export async function postForm(
+  path: string,
+  values: Record<string, string>,
+): Promise<ApiResponse> {
+  let token = await getCsrfToken();
+  let result = await sendForm(path, values, token);
+
+  // The session may have expired while the tab was open. Fetch a fresh token
+  // and retry once so the user does not lose their submission.
+  if (isCsrfFailure(result.status, result.data)) {
+    csrfToken = null;
+    token = await getCsrfToken();
+    result = await sendForm(path, values, token);
+  }
+
+  if (!result.data) {
+    return {
+      ok: false,
+      errors: ["The server returned an unexpected response. Please try again."],
+    };
+  }
+
+  return result.data;
+}
+
+export async function fetchSession(): Promise<SessionResponse> {
+  // Called on load and after login/logout to keep the UI's user in sync.
+  const response = await fetch("/api/session", {
+    credentials: "same-origin",
+    headers: { Accept: "application/json" },
+  });
+
+  if (!response.ok) {
+    throw new Error("Could not load your session.");
+  }
+
+  return (await response.json()) as SessionResponse;
+}
