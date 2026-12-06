@@ -28,7 +28,7 @@ ENV VIRTUAL_ENV=/opt/venv \
     PATH="/opt/venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    APP_ENV=development \
+    APP_ENV=production \
     PORT=8000
 
 RUN groupadd --system app \
@@ -39,8 +39,10 @@ RUN groupadd --system app \
 WORKDIR /app
 COPY --from=builder /opt/venv /opt/venv
 COPY --chown=app:app . .
-COPY --from=frontend /build/display/dist ./display/dist
+COPY --from=frontend --chown=app:app /build/display/dist ./display/dist
 
 USER app
 EXPOSE 8000
-CMD ["gunicorn", "--bind", "0.0.0.0:8000", "--workers", "2", "--access-logfile", "-", "--error-logfile", "-", "wsgi:app"]
+# Bind to the port the platform provides (Render sets PORT). exec keeps
+# Gunicorn as PID 1 so it receives stop signals directly.
+CMD ["sh", "-c", "exec gunicorn --bind 0.0.0.0:${PORT:-8000} --workers ${WEB_CONCURRENCY:-2} --timeout 60 --access-logfile - --error-logfile - wsgi:app"]

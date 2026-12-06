@@ -9,10 +9,9 @@ services:
     ports:
       - "${APP_PORT:-8000}:8000"
     environment:
-      APP_ENV: ${APP_ENV:-production}
+      APP_ENV: ${APP_ENV:-development}
       PORT: "8000"
-      # Fail closed: refuse to start with a known/default signing key.
-      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set to a strong random value}
+      SECRET_KEY: ${SECRET_KEY:-local-development-only-change-me}
       REDIS_URL: redis://redis:6379/0
       SESSION_TYPE: redis
       SUPABASE_URL: ${SUPABASE_URL:-}
@@ -26,7 +25,7 @@ services:
     volumes:
       - app_instance:/app/instance
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/', timeout=3)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
       interval: 30s
       timeout: 5s
       retries: 3

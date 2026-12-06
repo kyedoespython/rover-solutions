@@ -29,5 +29,12 @@ flask_session
 .vscode
 .idea
 
+# Test fixtures, tooling packs, and docs that are not part of the runtime
+Tests
+.agents
+.claude
+.opencode
+*.md
+
 # Local caches
 .cache
