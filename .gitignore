@@ -22,8 +22,10 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
-lib64/
+# Anchored to the repo root: a bare "lib/" matches at ANY depth and would
+# swallow display/src/lib/ (the frontend API client).
+/lib/
+/lib64/
 parts/
 sdist/
 var/
@@ -150,6 +152,8 @@ Makefile
 *.yaml
 
 # Frontend config/manifest files must be versioned despite the broad ignores above.
+!display/src/lib/
+!display/src/lib/**
 !display/package.json
 !display/package-lock.json
 !display/tsconfig.json
