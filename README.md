@@ -419,6 +419,7 @@ Notes:
 - Render injects `PORT`; Gunicorn binds to it automatically.
 - TLS terminates at Render's proxy and `ProxyFix` reads `X-Forwarded-*`, so secure session cookies and HSTS work.
 - Production refuses to start if `SECRET_KEY`, `REDIS_URL`, `SUPABASE_URL`, or a Supabase key is missing.
+- The web service and the Key Value instance must be in the **same region** (both pinned to `frankfurt` in `render.yaml`): the internal `redis://red-...:6379` string only resolves over the private network within a region. On boot, production retries Redis for up to 30 seconds in case the instance is still starting, then fails with the underlying connection error (endpoint only, never credentials).
 - `WEB_CONCURRENCY` can override the default of 2 Gunicorn workers.
 - Free web instances sleep after inactivity; the Redis-backed sessions survive restarts.
 

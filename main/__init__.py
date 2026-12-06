@@ -11,6 +11,8 @@ from .extensions import (
     login_manager,
     redis_available,
     redis_client,
+    redis_endpoint,
+    redis_error,
     sess,
 )
 from .src.routes import (
@@ -54,8 +56,12 @@ def create_app(env: str | None = None) -> Flask:
     if app.config.get("SESSION_TYPE", "").lower() == "redis" and not redis_available:
         if config_class is ProductionConfig:
             raise RuntimeError(
-                "Redis is required in production but is not reachable. "
-                "Check REDIS_URL and that the Redis instance is running."
+                "Redis is required in production but is not reachable "
+                f"at {redis_endpoint} ({redis_error}). Check that REDIS_URL "
+                "is the Key Value internal connection string "
+                "(redis://red-...:6379), that the web service and the "
+                "Key Value instance are in the same region, and that "
+                "the instance is running."
             )
         app.logger.warning(
             "Redis is not reachable - falling back to filesystem sessions."
