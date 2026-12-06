@@ -31,6 +31,13 @@ def _normalize_redis_url(raw: str) -> str:
     full connection string is required.
     """
     value = raw.strip().strip("\"'").strip()
+    # Extract the URL itself if the paste carried a label/prose around it
+    # (e.g. "Internal Connection String: redis://red-...:6379").
+    match = re.search(r"(rediss?://[^\s\"']+)", value, re.IGNORECASE)
+    if match:
+        token = match.group(1).rstrip(".,;")
+        scheme, rest = token.split("://", 1)
+        return f"{scheme.lower()}://{rest}"
     if "://" in value:
         return value
     if "@" in value:
