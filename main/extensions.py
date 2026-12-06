@@ -1,5 +1,6 @@
 import logging
 import os
+import re
 import time
 from urllib.parse import urlsplit
 
@@ -19,7 +20,35 @@ logger = logging.getLogger(__name__)
 login_manager = LoginManager()
 
 # Redis backs both the server-side sessions and the rate-limit counters.
-redis_url = os.environ.get("REDIS_URL") or "redis://127.0.0.1:6379"
+def _normalize_redis_url(raw: str) -> str:
+    """Repair common dashboard paste mistakes in REDIS_URL.
+
+    Full URLs pass through (after trimming whitespace/surrounding quotes),
+    as do scheme-less forms that still identify a host: "red-...:6379",
+    "red-...", "host:6379", or "user:pass@host:port". A bare
+    password/api-key contains no host to connect to, so it is left as-is:
+    redis.from_url rejects it and the production error explains that the
+    full connection string is required.
+    """
+    value = raw.strip().strip("\"'").strip()
+    if "://" in value:
+        return value
+    if "@" in value:
+        host = value.rsplit("@", 1)[-1]
+        scheme = "rediss" if "render.com" in host else "redis"
+        return f"{scheme}://{value}"
+    host_part = value.split("/", 1)[0]
+    _hostname = r"[A-Za-z0-9][A-Za-z0-9._-]*"
+    if re.fullmatch(rf"{_hostname}:\d+", host_part) or re.fullmatch(
+        rf"red-{_hostname}", host_part
+    ):
+        return "redis://" + value
+    return value
+
+
+redis_url = _normalize_redis_url(
+    os.environ.get("REDIS_URL") or "redis://127.0.0.1:6379"
+)
 
 
 def _redacted_redis_url(url: str) -> str:

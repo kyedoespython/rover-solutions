@@ -55,7 +55,15 @@ def create_app(env: str | None = None) -> Flask:
     app.config["SESSION_REDIS"] = redis_client
     if app.config.get("SESSION_TYPE", "").lower() == "redis" and not redis_available:
         if config_class is ProductionConfig:
-            if "://127.0.0.1" in redis_endpoint or "://localhost" in redis_endpoint:
+            if redis_error and redis_error.startswith("ValueError"):
+                hint = (
+                    "REDIS_URL is not a valid redis:// URL - it looks like "
+                    "a bare password/api key or a fragment without a "
+                    "scheme/host. Paste the full internal connection "
+                    "string from the Key Value instance's Connect > "
+                    "Internal tab (redis://red-...:6379)."
+                )
+            elif "://127.0.0.1" in redis_endpoint or "://localhost" in redis_endpoint:
                 hint = (
                     "REDIS_URL points at localhost, where no Redis runs "
                     "inside the container; on Render set it to the Key "
