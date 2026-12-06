@@ -1,4 +1,6 @@
+import logo from "../../assets/icons/festre_logo_black_white.svg";
 import { HomeNavigation } from "../../components/navigation/HomeNavigation";
+import { VoicePanel } from "../../components/voice/VoicePanel";
 
 export default function HomePage() {
   return (
@@ -12,32 +14,28 @@ export default function HomePage() {
             The future of data analysis inside a single platform
           </h1>
 
-          {/* White content box with a left-hand side navigation. */}
+          {/* White content box with a black side navigation. */}
           <div className="mt-20 flex w-full justify-center">
             <div className="flex h-[750px] w-[1200px] shrink-0 overflow-hidden rounded-[6px] bg-white text-black">
-              <nav className="flex w-56 shrink-0 flex-col gap-1 border-r border-gray-200 bg-gray-50 p-4 text-left">
+              {/* Side navigation: logo at the top, then "Festre Voice". */}
+              <nav className="flex w-60 shrink-0 flex-col bg-black p-4 text-left">
+                <div className="flex items-center gap-2 px-2 py-3">
+                  <img className="h-6 w-6" src={logo} alt="" />
+                  <span className="text-[15px] font-semibold text-white">Festre</span>
+                </div>
+
                 <button
                   type="button"
-                  className="rounded-md bg-gray-200 px-3 py-2 text-sm font-semibold text-gray-900"
+                  className="mt-4 rounded-md bg-white px-3 py-2 text-sm font-semibold text-black"
                 >
-                  Voice
-                </button>
-                <button
-                  type="button"
-                  className="rounded-md px-3 py-2 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-200 hover:text-gray-900"
-                >
-                  Analysis
-                </button>
-                <button
-                  type="button"
-                  className="rounded-md px-3 py-2 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-200 hover:text-gray-900"
-                >
-                  Settings
+                  Festre Voice
                 </button>
               </nav>
 
-              {/* Remaining content area sits to the right of the nav. */}
-              <div className="flex-1" />
+              {/* Inner content box, filling the remaining space. */}
+              <div className="m-3 flex-1 overflow-hidden rounded-[6px] border border-black/10 bg-white">
+                <VoicePanel />
+              </div>
             </div>
           </div>
         </section>

@@ -31,6 +31,7 @@ from .src.routes import (
     login_bp,
     payment_bp,
     signup_bp,
+    voice_bp,
 )
 from .src.services.user_services import get_user_by_id
 
@@ -57,7 +58,7 @@ _SECURITY_HEADERS = {
     ),
 }
 
-_API_BLUEPRINTS = (api_bp, signup_bp, login_bp, auth_bp, contact_bp, payment_bp)
+_API_BLUEPRINTS = (api_bp, signup_bp, login_bp, auth_bp, contact_bp, payment_bp, voice_bp)
 
 
 def _redis_hint() -> str:

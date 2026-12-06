@@ -18,6 +18,10 @@ export type ApiResponse = {
   category?: FlashCategory;
   errors?: string[];
   redirect?: string;
+  // Voice transcription result.
+  transcript?: string;
+  // Voice recording save result.
+  recording_id?: string | null;
 };
 
 // Cached CSRF token; null means "not fetched yet" (or the session expired).
@@ -93,6 +97,50 @@ export async function postForm(
     csrfToken = null;
     token = await getCsrfToken();
     result = await sendForm(path, values, token);
+  }
+
+  if (!result.data) {
+    return {
+      ok: false,
+      errors: ["The server returned an unexpected response. Please try again."],
+    };
+  }
+
+  return result.data;
+}
+
+async function sendFormData(
+  path: string,
+  formData: FormData,
+  token: string,
+): Promise<{ status: number; data: ApiResponse | null }> {
+  // Multipart upload: the browser sets the Content-Type (with boundary), so it
+  // must not be set manually here.
+  const response = await fetch(path, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: {
+      Accept: "application/json",
+      "X-CSRFToken": token,
+    },
+    body: formData,
+  });
+
+  const data = (await response.json().catch(() => null)) as ApiResponse | null;
+  return { status: response.status, data };
+}
+
+export async function postFormData(
+  path: string,
+  formData: FormData,
+): Promise<ApiResponse> {
+  let token = await getCsrfToken();
+  let result = await sendFormData(path, formData, token);
+
+  if (isCsrfFailure(result.status, result.data)) {
+    csrfToken = null;
+    token = await getCsrfToken();
+    result = await sendFormData(path, formData, token);
   }
 
   if (!result.data) {

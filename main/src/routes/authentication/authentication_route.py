@@ -83,12 +83,12 @@ def send_auth_code():
     # Store the code with its validity window before emailing it, so a code is
     # never delivered unless the database accepted it.
     try:
-        client.table("authentiation").upsert(
+        client.table("authentication").upsert(
             {
-                "auth_id": current_user.id,
+                "user_id": current_user.id,
                 "authentication_code": code,
-                "auth_code_created_at": now.isoformat(),
-                "auth_code_expires_at": (now + AUTH_CODE_TTL).isoformat(),
+                "auth_code_creation": now.isoformat(),
+                "auth_code_expiration": (now + AUTH_CODE_TTL).isoformat(),
             }
         ).execute()
     except Exception as exc:
@@ -123,18 +123,18 @@ def verify_auth_code():
         return jsonify(ok=False, errors=["Invalid auth code."]), 400
 
     res = (
-        client.table("authentiation")
+        client.table("authentication")
         .select("*")
-        .eq("auth_id", current_user.id)
+        .eq("user_id", current_user.id)
         .execute()
     )
     rows = res.data or []
     row = rows[0] if rows else {}
 
     # Prefer the stored expiry; fall back to created_at + TTL for older rows.
-    expires_at = _parse_timestamp(row.get("auth_code_expires_at"))
+    expires_at = _parse_timestamp(row.get("auth_code_expiration"))
     if expires_at is None:
-        created_at = _parse_timestamp(row.get("auth_code_created_at"))
+        created_at = _parse_timestamp(row.get("auth_code_creation"))
         if created_at is not None:
             expires_at = created_at + AUTH_CODE_TTL
 
@@ -154,14 +154,14 @@ def verify_auth_code():
         return jsonify(ok=False, errors=["Invalid or expired auth code."]), 400
 
     # Consume the code so it cannot be replayed.
-    client.table("authentiation").update(
+    client.table("authentication").update(
         {
             "authenticated": True,
             "authenticated_at": now.isoformat(),
             "authentication_code": None,
-            "auth_code_expires_at": None,
+            "auth_code_expiration": None,
         }
-    ).eq("auth_id", current_user.id).execute()
+    ).eq("user_id", current_user.id).execute()
 
     return jsonify(
         ok=True,

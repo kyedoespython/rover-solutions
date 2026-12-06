@@ -100,9 +100,11 @@ def verify_ip(ip_hash: str, ip_address: str) -> bool:
 
 
 def get_user_by_id(user_id) -> Accounts | None:
-    try:
-        user_id = int(user_id)
-    except (TypeError, ValueError):
+    # user_id is a uuid string (schema.md); accept it as-is.
+    if user_id is None:
+        return None
+    user_id = str(user_id).strip()
+    if not user_id:
         return None
 
     client = get_supabase_client()

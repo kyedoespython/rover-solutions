@@ -32,6 +32,7 @@ fonttools==4.69.1
 formulaic==1.2.2
 frozenlist==1.8.0
 fsspec==2026.9.0
+groq==1.7.0
 gunicorn==27.0.0
 h11==0.16.0
 h2==4.4.1

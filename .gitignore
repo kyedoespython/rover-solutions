@@ -9,6 +9,7 @@ __pycache__/
 # Markdown files
 *.md
 !README.md
+!Future.md
 
 # React
 display/node_modules/
