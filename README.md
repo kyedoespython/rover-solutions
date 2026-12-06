@@ -219,7 +219,7 @@ Browser (React + Vite + Tailwind)
         │  JSON over /api/*  ·  CSRF token
         ▼
 Flask application (Gunicorn in production)
-        ├── Supabase PostgREST ──▶ Postgres (accounts, verification, contact)
+        ├── Supabase PostgREST ──▶ Postgres (accounts, authentiation, contact)
         ├── Redis ───────────────▶ server-side sessions + rate limits
         └── Resend ──────────────▶ verification-code email
 ```
@@ -371,7 +371,7 @@ rover-solutions/
       <td><code>user_id</code>, <code>email</code>, <code>username</code>, <code>password</code>, <code>user_Ip</code></td>
     </tr>
     <tr>
-      <td><code>verification</code></td>
+      <td><code>authentiation</code></td>
       <td><code>auth_id</code>, <code>authenticated</code>, <code>authenticated_at</code>, <code>authentication_code</code>, <code>auth_code_created_at</code>, <code>auth_code_expires_at</code></td>
     </tr>
     <tr>

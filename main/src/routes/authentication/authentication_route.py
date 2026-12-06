@@ -83,7 +83,7 @@ def send_auth_code():
     # Store the code with its validity window before emailing it, so a code is
     # never delivered unless the database accepted it.
     try:
-        client.table("verification").upsert(
+        client.table("authentiation").upsert(
             {
                 "auth_id": current_user.id,
                 "authentication_code": code,
@@ -123,7 +123,7 @@ def verify_auth_code():
         return jsonify(ok=False, errors=["Invalid auth code."]), 400
 
     res = (
-        client.table("verification")
+        client.table("authentiation")
         .select("*")
         .eq("auth_id", current_user.id)
         .execute()
@@ -154,7 +154,7 @@ def verify_auth_code():
         return jsonify(ok=False, errors=["Invalid or expired auth code."]), 400
 
     # Consume the code so it cannot be replayed.
-    client.table("verification").update(
+    client.table("authentiation").update(
         {
             "authenticated": True,
             "authenticated_at": now.isoformat(),
