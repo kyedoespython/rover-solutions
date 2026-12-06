@@ -400,7 +400,7 @@ Render runs this project as a **Docker** service — select **Docker** as the ru
 3. Set **Language** to **Docker**. Leave the Dockerfile path as `Dockerfile` and the Docker context as the repository root.
 4. Create a **Key Value** (Redis-compatible) instance in the same region and copy its **internal** connection string.
 5. Add the environment variables below on the web service.
-6. Set **Health Check Path** to `/`.
+6. Set **Health Check Path** to `/healthz`.
 7. Deploy.
 
 | Variable | Value |
