@@ -93,7 +93,7 @@ export default function ContactPage() {
             required
           />
           <button
-            className="self-center rounded-lg border-0 bg-white px-7 py-3.5 text-base font-semibold text-black transition-colors hover:bg-[#ddd] disabled:cursor-not-allowed disabled:opacity-[0.65]"
+            className="self-center rounded-lg border-0 bg-white px-7 py-3.5 text-base font-semibold text-black transition-colors hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-[0.65]"
             type="submit"
             disabled={submitting}
           >

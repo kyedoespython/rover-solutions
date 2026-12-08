@@ -105,7 +105,7 @@ export function MicrophoneAccessDialog({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/50 p-4"
+      className="mic-backdrop fixed inset-0 z-[1000] flex items-center justify-center bg-black/50 p-4"
       onMouseDown={(event) => {
         // Clicking the backdrop dismisses, but not mid-request.
         if (event.target === event.currentTarget && !requesting) {
@@ -119,7 +119,7 @@ export function MicrophoneAccessDialog({
         aria-modal="true"
         aria-labelledby="microphone-dialog-title"
         aria-describedby="microphone-dialog-description"
-        className="w-full max-w-[420px] rounded-xl bg-blue-600 p-6 text-left text-white shadow-2xl"
+        className="theme-keep w-full max-w-[420px] rounded-xl bg-blue-600 p-6 text-left text-white shadow-2xl"
       >
         <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white/15">
           <svg

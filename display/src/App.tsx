@@ -3,6 +3,7 @@ import { BrowserRouter, Route, Routes } from "react-router-dom";
 
 import { AuthProvider } from "./contexts/AuthProvider";
 import { FlashProvider } from "./contexts/FlashProvider";
+import { ThemeProvider } from "./contexts/ThemeProvider";
 import AuthPage from "./pages/auth/AuthPage";
 import ContactPage from "./pages/contact/ContactPage";
 import HomePage from "./pages/home/HomePage";
@@ -13,25 +14,28 @@ import SignupPage from "./pages/signup/SignupPage";
 
 function App() {
   return (
-    // BrowserRouter keeps the address bar in sync with the active page.
-    <BrowserRouter>
-      {/* Auth wraps flash state so any page can read the user and show messages. */}
-      <AuthProvider>
-        <FlashProvider>
-          <Routes>
-            {/* Frontend paths mirror the original Flask page routes. */}
-            <Route path="/" element={<HomePage />} />
-            <Route path="/contact" element={<ContactPage />} />
-            <Route path="/signup" element={<SignupPage />} />
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/auth" element={<AuthPage />} />
-            <Route path="/settings" element={<SettingsPage />} />
-            {/* Unknown URLs render the 404 page instead of a blank screen. */}
-            <Route path="*" element={<NotFoundPage />} />
-          </Routes>
-        </FlashProvider>
-      </AuthProvider>
-    </BrowserRouter>
+    // Theme wraps the router so every page reads the same appearance.
+    <ThemeProvider>
+      {/* BrowserRouter keeps the address bar in sync with the active page. */}
+      <BrowserRouter>
+        {/* Auth wraps flash state so any page can read the user and show messages. */}
+        <AuthProvider>
+          <FlashProvider>
+            <Routes>
+              {/* Frontend paths mirror the original Flask page routes. */}
+              <Route path="/" element={<HomePage />} />
+              <Route path="/contact" element={<ContactPage />} />
+              <Route path="/signup" element={<SignupPage />} />
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/auth" element={<AuthPage />} />
+              <Route path="/settings" element={<SettingsPage />} />
+              {/* Unknown URLs render the 404 page instead of a blank screen. */}
+              <Route path="*" element={<NotFoundPage />} />
+            </Routes>
+          </FlashProvider>
+        </AuthProvider>
+      </BrowserRouter>
+    </ThemeProvider>
   );
 }
 

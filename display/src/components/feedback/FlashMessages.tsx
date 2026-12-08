@@ -23,7 +23,7 @@ export function FlashMessages({ messages }: FlashMessagesProps) {
           // Red styling flags errors; everything else uses the neutral black border.
           className={`mb-2 border bg-white px-4 py-3 text-left text-sm leading-[1.4] ${
             item.category === "error"
-              ? "border-[#b00020] text-[#b00020]"
+              ? "flash-error border-[#b00020] text-[#b00020]"
               : "border-black text-black"
           }`}
         >

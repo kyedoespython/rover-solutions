@@ -82,3 +82,45 @@
     min-height: 100dvh;
   }
 }
+
+/* --- Light theme ---------------------------------------------------------
+   Tailwind exposes black/white and the gray scale as CSS variables, and every
+   utility references them. Re-pointing those variables inverts the UI
+   (white <-> black, dark text <-> light text) across all pages without
+   touching individual components. Accent colours (blue, red, green) stay. */
+html.light {
+  --color-black: #ffffff;
+  --color-white: #000000;
+
+  /* The gray scale is inverted shade-for-shade so text/surface contrast is
+     preserved when those surfaces flip. */
+  --color-gray-50: oklch(13% 0.028 261.692);
+  --color-gray-100: oklch(21% 0.034 264.665);
+  --color-gray-200: oklch(27.8% 0.033 256.848);
+  --color-gray-300: oklch(37.3% 0.034 259.733);
+  --color-gray-400: oklch(44.6% 0.03 256.802);
+  --color-gray-500: oklch(55.1% 0.027 264.364);
+  --color-gray-600: oklch(70.7% 0.022 261.325);
+  --color-gray-700: oklch(87.2% 0.01 258.338);
+  --color-gray-800: oklch(92.8% 0.006 264.531);
+  --color-gray-900: oklch(96.7% 0.003 264.542);
+  --color-gray-950: oklch(98.5% 0.002 247.839);
+}
+
+/* The microphone prompt is intentionally blue in both themes, so restore the
+   original black/white values inside it. */
+html.light .theme-keep {
+  --color-black: #000000;
+  --color-white: #ffffff;
+}
+
+/* A light page still needs a dimmed backdrop behind the modal. */
+html.light .mic-backdrop {
+  background-color: rgb(0 0 0 / 45%);
+}
+
+/* Error flashes sit on an inverted (black) surface in light mode. */
+html.light .flash-error {
+  color: #ff9b9b;
+  border-color: #ff9b9b;
+}

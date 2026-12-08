@@ -5,12 +5,14 @@ import { buttonClass, headingClass } from "../../components/forms/authStyles";
 import { AuthNavigation } from "../../components/navigation/AuthNavigation";
 import { useAuth } from "../../contexts/auth";
 import { useFlash } from "../../contexts/flash";
+import { useTheme } from "../../contexts/theme";
 import { postForm } from "../../lib/api";
 
 export default function SettingsPage() {
   const navigate = useNavigate();
   const { user, loading, verified, refresh } = useAuth();
   const { pushFlash } = useFlash();
+  const { theme, setTheme } = useTheme();
   const [busy, setBusy] = useState<"code" | "logout" | null>(null);
 
   if (loading) {
@@ -123,6 +125,48 @@ export default function SettingsPage() {
               <dd className="break-all text-white/60">{user.email}</dd>
             </div>
           </dl>
+        </section>
+
+        {/* Appearance. */}
+        <section className="mt-6 overflow-hidden rounded-xl border border-white/20">
+          <h2 className="border-b border-white/20 px-4 py-3 text-[12px] font-semibold uppercase tracking-[0.14em] text-white/50">
+            Page layout
+          </h2>
+          <div className="px-4 py-4">
+            <p className="text-[14px] leading-normal text-white/60">
+              Choose how Festre looks on this device. Dark is the default.
+            </p>
+            <div
+              role="group"
+              aria-label="Colour theme"
+              className="mt-4 grid grid-cols-2 gap-2 rounded-lg border border-white/20 p-1"
+            >
+              <button
+                type="button"
+                onClick={() => setTheme("dark")}
+                aria-pressed={theme === "dark"}
+                className={`rounded-md px-4 py-2.5 text-sm font-semibold transition-colors ${
+                  theme === "dark"
+                    ? "bg-white text-black"
+                    : "text-white/60 hover:text-white"
+                }`}
+              >
+                Dark
+              </button>
+              <button
+                type="button"
+                onClick={() => setTheme("light")}
+                aria-pressed={theme === "light"}
+                className={`rounded-md px-4 py-2.5 text-sm font-semibold transition-colors ${
+                  theme === "light"
+                    ? "bg-white text-black"
+                    : "text-white/60 hover:text-white"
+                }`}
+              >
+                Light
+              </button>
+            </div>
+          </div>
         </section>
 
         {/* Email verification. */}
