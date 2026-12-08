@@ -1,7 +1,11 @@
 # Account form checks (regex) and Supabase-backed database access.
 
+import hashlib
+import hmac
 import re
+from datetime import datetime, timezone
 
+from flask import current_app
 from postgrest.exceptions import APIError
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -88,15 +92,15 @@ def verify_password(password: str, raw_password: str) -> bool:
 
 
 def hash_ip(ip_address: str) -> str:
-    # Hash an IP address for one-way, salted storage.
-    return generate_password_hash(ip_address)
-
-
-def verify_ip(ip_hash: str, ip_address: str) -> bool:
-    # Check that an IP address matches a stored hash.
-    if not ip_hash or not ip_address:
-        return False
-    return check_password_hash(ip_hash, ip_address)
+    # Hash an IP address with a keyed HMAC. For privacy, Festre never stores raw
+    # IP addresses: this is deterministic, so the same address can be looked up
+    # again later, but it cannot be reversed without the app secret.
+    if not ip_address:
+        return ""
+    key = current_app.config["SECRET_KEY"]
+    if isinstance(key, str):
+        key = key.encode()
+    return hmac.new(key, ip_address.encode(), hashlib.sha256).hexdigest()
 
 
 def get_user_by_id(user_id) -> Accounts | None:
@@ -125,13 +129,13 @@ def get_user_by_email(email) -> Accounts | None:
     if client is None:
         return None
 
-    res = client.table("accounts").select("*").eq("email", email).execute()
+    res = client.table("accounts").select("*").eq("account_email", email).execute()
     rows = res.data or []
     return Accounts.from_row(rows[0]) if rows else None
 
 
 # Validate, hash and insert a new account.
-def create_user(*, username, email, password, ip_address=None) -> Accounts:
+def create_user(*, username, email, password) -> Accounts:
     username = validate_username(username)
     email = validate_email(email)
     password = validate_password(password)
@@ -147,19 +151,22 @@ def create_user(*, username, email, password, ip_address=None) -> Accounts:
 
     # Reject duplicates up front so the user sees a friendly message instead of
     # a PostgREST unique-violation error.
-    email_taken = table.select("user_id").eq("email", email).execute().data
-    username_taken = table.select("user_id").eq("username", username).execute().data
+    email_taken = (
+        table.select("user_id").eq("account_email", email).execute().data
+    )
+    username_taken = (
+        table.select("user_id").eq("account_username", username).execute().data
+    )
     if email_taken or username_taken:
         raise ValidationError(
             "An account with that email or username already exists.", "email"
         )
 
     payload = {
-        "username": username,
-        "email": email,
-        "password": hash_password(password),
-        # The column is NOT NULL, so always store a (hashed) IP.
-        "user_Ip": hash_ip(ip_address or ""),
+        "account_username": username,
+        "account_email": email,
+        "account_password": hash_password(password),
+        "account_created_at": datetime.now(timezone.utc).isoformat(),
     }
 
     try:
@@ -197,7 +204,8 @@ def authenticate_user(email, password) -> Accounts | None:
 
 
 def update_user_ip(user, ip_address) -> None:
-    # Store the (hashed) IP address for the user's current session.
+    # Record that this account was seen from this address, linking the account
+    # to the stored (hashed) IP row via the account_ip_addresses junction table.
     if user is None or not ip_address:
         return
 
@@ -205,29 +213,46 @@ def update_user_ip(user, ip_address) -> None:
     if client is None:
         return
 
-    (
-        client.table("accounts")
-        .update({"user_Ip": hash_ip(ip_address)})
-        .eq("user_id", user.user_id)
-        .execute()
-    )
+    ip_hash = hash_ip(ip_address)
+    now = datetime.now(timezone.utc).isoformat()
 
+    try:
+        rows = (
+            client.table("ip")
+            .select("ip_id")
+            .eq("ip_address", ip_hash)
+            .limit(1)
+            .execute()
+            .data
+            or []
+        )
+        if rows:
+            ip_id = rows[0]["ip_id"]
+        else:
+            inserted = (
+                client.table("ip").insert({"ip_address": ip_hash}).execute().data
+                or []
+            )
+            if not inserted:
+                return
+            ip_id = inserted[0]["ip_id"]
 
-def session_ip_matches(user, ip_address) -> bool:
-    # Cross-reference a user's stored IP with the given IP address.
-    #
-    # Returns True when the hashed user_ip stored on the account matches
-    # ip_address (i.e. the request originates from the same host the user was
-    # recorded from), so a valid session is not treated as a new visitor and
-    # incorrectly rate limited.
-    if user is None or not ip_address:
-        return False
-    return verify_ip(user.user_ip, ip_address)
+        # One link per (address, account); refresh the last-seen time.
+        client.table("account_ip_addresses").upsert(
+            {
+                "ip_id": ip_id,
+                "user_id": user.id,
+                "last_seen_at": now,
+            },
+            on_conflict="ip_id,user_id",
+        ).execute()
+    except Exception as exc:
+        # IP bookkeeping is best effort; never block login or signup on it.
+        current_app.logger.error("Failed to record the user's IP address: %s", exc)
 
 
 def clear_user_ip(user) -> None:
-    # Delete the stored IP address for a user (e.g. on logout/session expiry).
-    # The column is NOT NULL, so clear it to an empty string rather than null.
+    # Remove this account's links to stored IP addresses (e.g. on logout).
     if user is None:
         return
 
@@ -235,9 +260,12 @@ def clear_user_ip(user) -> None:
     if client is None:
         return
 
-    (
-        client.table("accounts")
-        .update({"user_Ip": ""})
-        .eq("user_id", user.user_id)
-        .execute()
-    )
+    try:
+        (
+            client.table("account_ip_addresses")
+            .delete()
+            .eq("user_id", user.id)
+            .execute()
+        )
+    except Exception as exc:
+        current_app.logger.error("Failed to clear the user's IP addresses: %s", exc)

@@ -24,12 +24,14 @@ export default function SignupPage() {
       const result = await postForm("/api/signup", { username, email, password });
 
       if (result.ok) {
-        // Account created: tell the user and send them to the login page.
+        // Account created: tell the user and send the one-time code straight
+        // away so it is already in their inbox on the auth page.
         pushFlash(
-          result.message ?? "Your account has been created. You can now log in.",
+          result.message ?? "Your account has been created.",
           "success",
         );
-        navigate(result.redirect ?? "/login", { replace: true });
+        await sendAuthCode(email);
+        navigate(result.redirect ?? "/auth", { replace: true, state: { email } });
       } else {
         const errors = result.errors ?? [
           result.message ?? "Unable to create an account. Please try again.",
@@ -40,6 +42,25 @@ export default function SignupPage() {
       pushFlash("Unable to create an account. Please try again.", "error");
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  // Ask the backend to email the one-time code for this address. The auth page
+  // also exposes this, so a failure here is not fatal.
+  async function sendAuthCode(address: string) {
+    try {
+      const result = await postForm("/api/auth/send-code", { email: address });
+
+      if (result.ok) {
+        pushFlash(result.message ?? "auth code sent to your inbox", "success");
+      } else {
+        const errors = result.errors ?? [
+          result.message ?? "Unable to send an auth code.",
+        ];
+        errors.forEach((error) => pushFlash(error, "error"));
+      }
+    } catch {
+      pushFlash("Unable to send an auth code. Please try again.", "error");
     }
   }
 

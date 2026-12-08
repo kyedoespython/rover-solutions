@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 
 import { HomeLink } from "../../components/navigation/HomeLink";
+import { useAuth } from "../../contexts/auth";
 import { useFlash } from "../../contexts/flash";
 import { postForm } from "../../lib/api";
 
@@ -13,7 +14,9 @@ const fieldClass =
   "w-full rounded-lg border border-white bg-black px-4 py-3.5 text-center font-[inherit] text-[15px] text-white placeholder:text-[#888] focus:outline-none focus:ring-1 focus:ring-white";
 
 export default function ContactPage() {
+  const { user } = useAuth();
   const { pushFlash } = useFlash();
+  const [email, setEmail] = useState("");
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -23,7 +26,12 @@ export default function ContactPage() {
     setSubmitting(true);
 
     try {
-      const result = await postForm("/api/contact", { subject, message });
+      const result = await postForm("/api/contact", {
+        subject,
+        message,
+        // Signed-in visitors always send from their account address.
+        email: user?.email ?? email,
+      });
 
       if (result.ok) {
         // Clear the form once the message has been accepted.
@@ -55,6 +63,16 @@ export default function ContactPage() {
           Contact us
         </h2>
         <form className="flex w-full max-w-[560px] flex-col gap-5" onSubmit={handleSubmit}>
+          <input
+            className={fieldClass}
+            type="email"
+            name="email"
+            placeholder="Email (optional)"
+            autoComplete="email"
+            value={user?.email ?? email}
+            onChange={(event) => setEmail(event.target.value)}
+            readOnly={Boolean(user)}
+          />
           <input
             className={fieldClass}
             type="text"

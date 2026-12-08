@@ -368,18 +368,27 @@ rover-solutions/
     </tr>
     <tr>
       <td><code>accounts</code></td>
-      <td><code>user_id</code>, <code>email</code>, <code>username</code>, <code>password</code>, <code>user_Ip</code></td>
+      <td><code>user_id</code>, <code>account_email</code>, <code>account_username</code>, <code>account_password</code>, <code>account_created_at</code></td>
     </tr>
     <tr>
-      <td><code>authentiation</code></td>
-      <td><code>auth_id</code>, <code>authenticated</code>, <code>authenticated_at</code>, <code>authentication_code</code>, <code>auth_code_created_at</code>, <code>auth_code_expires_at</code></td>
+      <td><code>authentication</code></td>
+      <td><code>auth_id</code>, <code>user_id</code>, <code>authenticated</code>, <code>authenticated_at</code>, <code>authentication_code</code>, <code>auth_code_created_at</code>, <code>auth_code_expires_at</code>, <code>auth_code_expired</code></td>
     </tr>
     <tr>
       <td><code>contact</code></td>
-      <td><code>contact_id</code>, <code>subject</code>, <code>message</code>, <code>created_at</code></td>
+      <td><code>contact_id</code>, <code>contact_subject</code>, <code>contact_message</code>, <code>contact_email</code>, <code>user_id</code>, <code>contact_created_at</code></td>
+    </tr>
+    <tr>
+      <td><code>ip</code>, <code>account_ip_addresses</code></td>
+      <td><code>ip_id</code>, <code>ip_address</code> / <code>ip_id</code>, <code>user_id</code>, <code>last_seen_at</code></td>
     </tr>
   </table>
 </details>
+
+**IP privacy:** Festre never stores raw IP addresses. `ip.ip_address` holds a
+keyed HMAC-SHA256 hash (keyed with `SECRET_KEY`) so repeat visits from the same
+network can be recognised without keeping the address itself. Logging out
+removes the account's links in `account_ip_addresses`.
 
 ## Deployment
 

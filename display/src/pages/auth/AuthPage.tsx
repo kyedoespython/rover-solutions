@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import { buttonClass, headingClass, inputClass, subtitleClass } from "../../components/forms/authStyles";
 import { AuthNavigation } from "../../components/navigation/AuthNavigation";
@@ -10,20 +10,30 @@ import { postForm } from "../../lib/api";
 // Tracks which async action is running so each button can show its own spinner text.
 type BusyAction = "send" | "verify" | "logout" | null;
 
+// Router state handed over by the signup page: the address that needs a code.
+type AuthPageState = { email?: string } | null;
+
 export default function AuthPage() {
+  const location = useLocation();
   const navigate = useNavigate();
   const { user, loading, refresh } = useAuth();
   const { pushFlash } = useFlash();
 
+  // Prefill the email captured at signup so the user can resend without retyping.
+  const [email, setEmail] = useState(
+    (location.state as AuthPageState)?.email ?? "",
+  );
   const [authCode, setAuthCode] = useState("");
   const [busy, setBusy] = useState<BusyAction>(null);
 
-  // Ask the backend to email a one-time code to the signed-in user.
-  async function handleSendCode() {
+  // Ask the backend to email a one-time code. Signed-in users are identified by
+  // their session; signed-out users by the email they signed up with.
+  async function handleSendCode(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     setBusy("send");
 
     try {
-      const result = await postForm("/api/auth/send-code", {});
+      const result = await postForm("/api/auth/send-code", { email });
 
       if (result.ok) {
         pushFlash(result.message ?? "auth code sent to your inbox", "success");
@@ -46,11 +56,20 @@ export default function AuthPage() {
     setBusy("verify");
 
     try {
-      const result = await postForm("/api/auth/verify", { auth_code: authCode });
+      const result = await postForm("/api/auth/verify", {
+        email,
+        auth_code: authCode,
+      });
 
       if (result.ok) {
         pushFlash(result.message ?? "Authentication successful.", "success");
         setAuthCode("");
+
+        // A signed-out user (e.g. straight after signup) has no session yet, so
+        // send them to log in now that the email is verified.
+        if (!user) {
+          navigate("/login", { replace: true });
+        }
       } else {
         const errors = result.errors ?? [
           result.message ?? "Invalid auth code.",
@@ -125,15 +144,22 @@ export default function AuthPage() {
         ) : (
           <>
             <h1 className={headingClass}>Authentication</h1>
-            <p className={subtitleClass}>You are not signed in.</p>
+            <p className={subtitleClass}>
+              Enter your email and the auth code we sent you.
+            </p>
 
-            <form
-              className="mt-8"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void handleSendCode();
-              }}
-            >
+            <form className="mt-8 flex flex-col gap-[18px]" onSubmit={handleSendCode}>
+              <input
+                className={inputClass}
+                type="email"
+                id="email"
+                name="email"
+                autoComplete="email"
+                placeholder="Email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                required
+              />
               <button className={buttonClass} type="submit" disabled={busy === "send"}>
                 {busy === "send" ? "Sending…" : "Send auth code"}
               </button>

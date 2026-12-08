@@ -67,21 +67,28 @@ list / delete endpoints will work.
 
 ## Schema alignment (schema.md vs the live database)
 
-`schema.md` is the target layout. The live Supabase database still differs and
-needs the migrations below. The backend code is already written against the
-**target** names.
+`schema.md` matches the live Supabase database. The backend now uses those
+column names directly:
 
-1. **`accounts.user_id`** is `int` in the live DB but must be `uuid` with
-   `gen_random_uuid()`. `get_user_by_id` now treats `user_id` as a uuid string.
-2. **`accounts.user_Ip`** (capital "I") is a temporary column; `schema.md`
-   defines a separate `ip` table (`ip_id`, `ip_address`, `last_fetched`,
-   `user_id`). Move the hashed-IP feature there.
-3. **`authentication`** table (per `schema.md`) replaces the old `verification`
-   / `authentiation` table. Columns: `user_id`, `authenticated`,
-   `authenticated_at`, `authentication_code`, `auth_code_creation`,
-   `auth_code_expiration`.
-4. **`logins`** and **`signups`** tables exist in `schema.md` but the backend
+1. **`accounts`** uses `account_email`, `account_username`,
+   `account_password`, `account_created_at` and `user_id` (uuid).
+2. **IP tracking** lives in the `ip` table (`ip_id`, `ip_address`) plus the
+   `account_ip_addresses` junction (`ip_id`, `user_id`, `last_seen_at`).
+   Addresses are stored as keyed HMAC-SHA256 hashes so the same address can be
+   looked up again without keeping the raw value.
+3. **`authentication`** uses `auth_id` (PK), `user_id`, `authenticated`,
+   `authenticated_at`, `authentication_code`, `auth_code_created_at`,
+   `auth_code_expires_at` and `auth_code_expired`. One row per account is kept
+   by updating the existing row rather than upserting on `user_id`.
+4. **`contact`** uses `contact_subject`, `contact_message`, `contact_email`
+   (nullable) and `contact_created_at`. Signed-in messages always use the
+   account email; signed-out visitors may leave the email blank (anonymous) or
+   use an address that belongs to an account, because `contact_email` still
+   references `accounts.account_email`.
+5. **`logins`** and **`signups`** tables exist in `schema.md` but the backend
    does not write to them yet.
+6. The voice endpoints still reference the placeholder `recordings` /
+   `transcriptions` tables (see above); the live DB only has `Festre Voice`.
 
 ---
 

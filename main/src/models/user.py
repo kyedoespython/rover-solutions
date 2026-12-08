@@ -6,12 +6,11 @@ class Accounts(UserMixin):
     #
     # This is a plain object (no ORM) mapped from a PostgREST row via from_row.
 
-    def __init__(self, user_id, email, username, password, user_ip=None):
+    def __init__(self, user_id, email, username, password):
         self.user_id = user_id
         self.email = email
         self.username = username
         self.password = password
-        self.user_ip = user_ip
 
     # Flask-Login reads the id through UserMixin.get_id().
     @property
@@ -22,8 +21,7 @@ class Accounts(UserMixin):
     def from_row(cls, row: dict) -> "Accounts":
         return cls(
             user_id=row["user_id"],
-            email=row["email"],
-            username=row["username"],
-            password=row["password"],
-            user_ip=row.get("user_Ip"),
+            email=row["account_email"],
+            username=row["account_username"],
+            password=row["account_password"],
         )
