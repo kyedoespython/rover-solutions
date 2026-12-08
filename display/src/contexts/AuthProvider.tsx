@@ -5,6 +5,8 @@ import { AuthContext } from "./auth";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<SessionUser | null>(null);
+  // Whether the signed-in account has verified its email with an auth code.
+  const [verified, setVerified] = useState(false);
   // Starts true so pages can avoid flashing "logged out" before the fetch resolves.
   const [loading, setLoading] = useState(true);
 
@@ -12,9 +14,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const session = await fetchSession();
       setUser(session.user);
+      setVerified(Boolean(session.verified));
     } catch {
       // A failed session check is treated as "not signed in".
       setUser(null);
+      setVerified(false);
     } finally {
       setLoading(false);
     }
@@ -29,8 +33,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Memoise so consumers only re-render when the user or loading flag changes.
   const value = useMemo(
-    () => ({ user, loading, refresh }),
-    [user, loading, refresh],
+    () => ({ user, loading, verified, refresh }),
+    [user, loading, verified, refresh],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

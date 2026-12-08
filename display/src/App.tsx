@@ -8,6 +8,7 @@ import ContactPage from "./pages/contact/ContactPage";
 import HomePage from "./pages/home/HomePage";
 import LoginPage from "./pages/login/LoginPage";
 import NotFoundPage from "./pages/not-found/NotFoundPage";
+import SettingsPage from "./pages/settings/SettingsPage";
 import SignupPage from "./pages/signup/SignupPage";
 
 function App() {
@@ -24,6 +25,7 @@ function App() {
             <Route path="/signup" element={<SignupPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/auth" element={<AuthPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
             {/* Unknown URLs render the 404 page instead of a blank screen. */}
             <Route path="*" element={<NotFoundPage />} />
           </Routes>

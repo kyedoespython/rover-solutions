@@ -37,9 +37,14 @@ export const HomeNavigation = () => {
 
           <div className="flex items-center gap-3 sm:gap-4">
             {user ? (
-              <Link to="/auth" className={navLinkClass}>
-                Account
-              </Link>
+              <>
+                <Link to="/settings" className={navLinkClass}>
+                  Settings
+                </Link>
+                <Link to="/auth" className={navLinkClass}>
+                  Account
+                </Link>
+              </>
             ) : (
               <>
                 <Link to="/login" className={navLinkClass}>

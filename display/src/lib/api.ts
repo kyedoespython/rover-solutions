@@ -8,6 +8,8 @@ export type SessionUser = {
 
 export type SessionResponse = {
   authenticated: boolean;
+  // True when the account has confirmed its email with a one-time code.
+  verified?: boolean;
   user: SessionUser | null;
 };
 

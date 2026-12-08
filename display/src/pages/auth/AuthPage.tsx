@@ -60,7 +60,7 @@ function formatCountdown(ms: number): string {
 export default function AuthPage() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, loading, refresh } = useAuth();
+  const { user, loading, verified, refresh } = useAuth();
   const { pushFlash } = useFlash();
 
   // Prefill the email captured at signup so the user can resend without retyping.
@@ -107,7 +107,7 @@ export default function AuthPage() {
     }
     setCodeExpiresAt(expiresAt);
     setRemainingMs(Math.max(0, expiresAt - Date.now()));
-    storeExpiry(email, expiresAt);
+    storeExpiry(user?.email ?? email, expiresAt);
   }
 
   // Ask the backend to email a one-time code. Signed-in users are identified by
@@ -151,8 +151,11 @@ export default function AuthPage() {
         setAuthCode("");
 
         // A signed-out user (e.g. straight after signup) has no session yet, so
-        // send them to log in now that the email is verified.
-        if (!user) {
+        // send them to log in now that the email is verified. A signed-in user
+        // stays here and the page switches to the verified state.
+        if (user) {
+          await refresh();
+        } else {
           navigate("/login", { replace: true });
         }
       } else {
@@ -213,6 +216,54 @@ export default function AuthPage() {
                 <dd className="break-all text-white/60">{user.email}</dd>
               </div>
             </dl>
+
+            {verified ? (
+              <p className="mt-6 rounded-lg border border-white/20 px-4 py-3 text-[15px] text-white/70">
+                Your email is verified.
+              </p>
+            ) : (
+              <section className="mt-8 rounded-xl border border-white/20 p-4 text-left">
+                <h2 className="text-[13px] font-semibold uppercase tracking-[0.08em] text-white/60">
+                  Email verification
+                </h2>
+                <p className="mt-2 text-[14px] leading-normal text-white/60">
+                  Send a code to {user.email}, then enter it below.
+                </p>
+
+                <form className="mt-4" onSubmit={handleSendCode}>
+                  <button className={buttonClass} type="submit" disabled={busy === "send"}>
+                    {busy === "send" ? "Sending…" : "Send auth code"}
+                  </button>
+                  {codeExpiresAt != null && (
+                    <p
+                      role="timer"
+                      className={`mt-2 text-center text-[13px] ${
+                        remainingMs > 0 ? "text-white/60" : "text-red-400"
+                      }`}
+                    >
+                      {remainingMs > 0
+                        ? `Auth code expires in ${formatCountdown(remainingMs)}`
+                        : "Your auth code has expired. Send a new one."}
+                    </p>
+                  )}
+                </form>
+
+                <form className="mt-4" onSubmit={handleVerify}>
+                  <input
+                    className={`${inputClass} text-center`}
+                    type="text"
+                    name="auth_code"
+                    placeholder="Enter your auth code"
+                    value={authCode}
+                    onChange={(event) => setAuthCode(event.target.value)}
+                    required
+                  />
+                  <button className={buttonClass} type="submit" disabled={busy === "verify"}>
+                    {busy === "verify" ? "Verifying…" : "Verify"}
+                  </button>
+                </form>
+              </section>
+            )}
 
             <form
               className="mt-8"

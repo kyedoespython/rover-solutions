@@ -3,6 +3,7 @@ from flask_login import current_user
 from flask_wtf.csrf import generate_csrf
 
 from main.src.routes import api_bp
+from main.src.services.user_services import is_email_authenticated
 
 
 @api_bp.get("/session")
@@ -10,13 +11,15 @@ def session():
     if current_user.is_authenticated:
         return jsonify(
             authenticated=True,
+            # Whether the account has confirmed its email with a one-time code.
+            verified=is_email_authenticated(current_user.get_id()),
             user={
                 "username": current_user.username,
                 "email": current_user.email,
             },
         )
 
-    return jsonify(authenticated=False, user=None)
+    return jsonify(authenticated=False, verified=False, user=None)
 
 
 @api_bp.get("/csrf")

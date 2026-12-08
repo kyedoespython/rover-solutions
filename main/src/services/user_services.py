@@ -251,6 +251,32 @@ def update_user_ip(user, ip_address) -> None:
         current_app.logger.error("Failed to record the user's IP address: %s", exc)
 
 
+def is_email_authenticated(user_id) -> bool:
+    # True once the account has confirmed its email with a one-time code.
+    if not user_id:
+        return False
+
+    client = get_supabase_client()
+    if client is None:
+        return False
+
+    try:
+        rows = (
+            client.table("authentication")
+            .select("authenticated")
+            .eq("user_id", user_id)
+            .limit(1)
+            .execute()
+            .data
+            or []
+        )
+    except Exception as exc:
+        current_app.logger.error("Failed to read authentication state: %s", exc)
+        return False
+
+    return bool(rows and rows[0].get("authenticated"))
+
+
 def clear_user_ip(user) -> None:
     # Remove this account's links to stored IP addresses (e.g. on logout).
     if user is None:

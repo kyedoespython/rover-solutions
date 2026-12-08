@@ -6,6 +6,8 @@ import type { SessionUser } from "../lib/api";
 export type AuthContextValue = {
   user: SessionUser | null;
   loading: boolean;
+  // Whether the signed-in account has verified its email with an auth code.
+  verified: boolean;
   // Re-reads the session from the API (used after login/logout).
   refresh: () => Promise<void>;
 };

@@ -9,6 +9,7 @@ from main.src.services.user_services import (
     clear_user_ip,
     get_user_by_email,
     get_user_by_id,
+    is_email_authenticated,
 )
 
 # Auth code only lives for 10 minutes before expiry
@@ -257,6 +258,16 @@ def send_auth_code():
                 ],
             ),
             401,
+        )
+
+    # An account that has already confirmed its email does not need more codes.
+    if is_email_authenticated(user.id):
+        return (
+            jsonify(
+                ok=False,
+                errors=["Your email is already verified. No auth code is needed."],
+            ),
+            400,
         )
 
     code = _generate_auth_code()
