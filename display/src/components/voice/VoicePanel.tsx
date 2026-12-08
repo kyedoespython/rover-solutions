@@ -167,6 +167,11 @@ export function VoicePanel() {
 
   // Show our own dialog first; the browser prompt only appears once the user agrees.
   function openMicrophoneDialog() {
+    // Recording is only available to a signed-in (authenticated) account.
+    if (!user) {
+      pushFlash("Sign in to record audio.", "error");
+      return;
+    }
     setMicrophoneError(null);
     setMicrophoneDialogOpen(true);
   }
@@ -599,7 +604,9 @@ export function VoicePanel() {
           <button
             type="button"
             onClick={openMicrophoneDialog}
-            className="rounded-lg border-0 bg-black px-6 py-3 text-base font-semibold text-white transition-opacity hover:opacity-80"
+            disabled={!user}
+            title={user ? undefined : "Sign in to record audio."}
+            className="rounded-lg border-0 bg-black px-6 py-3 text-base font-semibold text-white transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-50"
           >
             Record
           </button>
@@ -625,7 +632,8 @@ export function VoicePanel() {
             </>
           ) : (
             <p className="text-xs text-gray-400">
-              Sign in to upload files, save recordings, or transcribe audio.
+              Sign in to record, upload files, save recordings, or transcribe
+              audio.
             </p>
           )}
         </div>
@@ -732,7 +740,7 @@ export function VoicePanel() {
       )}
 
       <MicrophoneAccessDialog
-        open={microphoneDialogOpen}
+        open={microphoneDialogOpen && Boolean(user)}
         requesting={microphoneRequesting}
         error={microphoneError}
         onAllow={() => void requestMicrophoneAccess()}

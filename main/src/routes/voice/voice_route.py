@@ -97,6 +97,16 @@ def _file_extension(filename: str) -> str:
     return "." + name.rsplit(".", 1)[-1]
 
 
+def _is_uuid(value) -> bool:
+    # Recording ids come from the URL, so reject malformed values before they
+    # reach Postgres (which would otherwise raise a 22P02 syntax error).
+    try:
+        uuid.UUID(str(value))
+    except (ValueError, TypeError, AttributeError):
+        return False
+    return True
+
+
 def _mb(value_bytes: int) -> float:
     return round(value_bytes / MB, 2)
 
@@ -568,6 +578,9 @@ def recording_url(recording_id):
     if denied:
         return denied
 
+    if not _is_uuid(recording_id):
+        return jsonify(ok=False, errors=["Recording not found."]), 404
+
     client = get_supabase_client()
     if client is None:
         return jsonify(ok=False, errors=["Unable to load the recording."]), 500
@@ -606,6 +619,9 @@ def delete_recording(recording_id):
     denied = _require_login()
     if denied:
         return denied
+
+    if not _is_uuid(recording_id):
+        return jsonify(ok=False, errors=["Recording not found."]), 404
 
     client = get_supabase_client()
     if client is None:
