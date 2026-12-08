@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useFlash } from "../../contexts/flash";
 import { postFormData } from "../../lib/api";
 import { cutSection, decodeAudioBlob, encodeWav } from "./audioUtils";
+import { MicrophoneAccessDialog } from "./MicrophoneAccessDialog";
 
 type RecordingStatus = "idle" | "recording" | "ready";
 
@@ -22,6 +23,11 @@ export function VoicePanel() {
 
   const [status, setStatus] = useState<RecordingStatus>("idle");
   const [recordingSeconds, setRecordingSeconds] = useState(0);
+
+  // Custom microphone permission dialog, shown before the browser prompt.
+  const [microphoneDialogOpen, setMicrophoneDialogOpen] = useState(false);
+  const [microphoneRequesting, setMicrophoneRequesting] = useState(false);
+  const [microphoneError, setMicrophoneError] = useState<string | null>(null);
 
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
@@ -51,36 +57,53 @@ export function VoicePanel() {
     };
   }, [audioUrl]);
 
-  async function startRecording() {
+  // Show our own dialog first; the browser prompt only appears once the user agrees.
+  function openMicrophoneDialog() {
+    setMicrophoneError(null);
+    setMicrophoneDialogOpen(true);
+  }
+
+  async function requestMicrophoneAccess() {
     if (!navigator.mediaDevices?.getUserMedia) {
-      pushFlash("Microphone access is not supported in this browser.", "error");
+      setMicrophoneError("Microphone access is not supported in this browser.");
       return;
     }
 
+    setMicrophoneRequesting(true);
+    setMicrophoneError(null);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const recorder = new MediaRecorder(stream);
-      mediaRecorderRef.current = recorder;
-      chunksRef.current = [];
-
-      recorder.ondataavailable = (event) => {
-        if (event.data.size > 0) {
-          chunksRef.current.push(event.data);
-        }
-      };
-      recorder.onstop = () => {
-        void handleRecorderStop();
-      };
-
-      recorder.start();
-      setStatus("recording");
-      setRecordingSeconds(0);
-      timerRef.current = window.setInterval(() => {
-        setRecordingSeconds((seconds) => seconds + 1);
-      }, 1000);
+      setMicrophoneDialogOpen(false);
+      beginRecording(stream);
     } catch {
-      pushFlash("Could not access your microphone.", "error");
+      setMicrophoneError(
+        "Microphone access was denied. Allow it in your browser settings and try again.",
+      );
+    } finally {
+      setMicrophoneRequesting(false);
     }
+  }
+
+  function beginRecording(stream: MediaStream) {
+    const recorder = new MediaRecorder(stream);
+    mediaRecorderRef.current = recorder;
+    chunksRef.current = [];
+
+    recorder.ondataavailable = (event) => {
+      if (event.data.size > 0) {
+        chunksRef.current.push(event.data);
+      }
+    };
+    recorder.onstop = () => {
+      void handleRecorderStop();
+    };
+
+    recorder.start();
+    setStatus("recording");
+    setRecordingSeconds(0);
+    timerRef.current = window.setInterval(() => {
+      setRecordingSeconds((seconds) => seconds + 1);
+    }, 1000);
   }
 
   function stopRecording() {
@@ -254,7 +277,7 @@ export function VoicePanel() {
           </p>
           <button
             type="button"
-            onClick={() => void startRecording()}
+            onClick={openMicrophoneDialog}
             className="rounded-lg border-0 bg-black px-6 py-3 text-base font-semibold text-white transition-opacity hover:opacity-80"
           >
             Record
@@ -357,6 +380,19 @@ export function VoicePanel() {
           )}
         </div>
       )}
+
+      <MicrophoneAccessDialog
+        open={microphoneDialogOpen}
+        requesting={microphoneRequesting}
+        error={microphoneError}
+        onAllow={() => void requestMicrophoneAccess()}
+        onDismiss={() => {
+          // Ignore dismissals while the browser request is in flight.
+          if (!microphoneRequesting) {
+            setMicrophoneDialogOpen(false);
+          }
+        }}
+      />
     </div>
   );
 }
