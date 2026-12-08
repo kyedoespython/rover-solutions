@@ -488,16 +488,15 @@ export function VoicePanel() {
 
   return (
     <div className="flex h-full flex-col gap-4 p-6 text-left">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-lg font-semibold text-black">Voice</h2>
-        {user && (
+      {user && (
+        <div className="flex flex-wrap items-baseline justify-end gap-2">
           <span className="text-xs text-gray-500">
             {storage
               ? `${formatMb(storage.used_mb)} of ${formatMb(storage.quota_mb)} used · ${formatMb(storage.remaining_mb)} free`
               : "Storage usage unavailable."}
           </span>
-        )}
-      </div>
+        </div>
+      )}
 
       {user && storage && (
         <div

@@ -35,7 +35,7 @@ export default function HomePage() {
               </nav>
 
               {/* Inner content box, filling the remaining space. */}
-              <div className="m-3 flex-1 overflow-hidden rounded-[6px] border border-black/10 bg-white">
+              <div className="m-3 flex-1 overflow-hidden rounded-[6px] border border-black/30 bg-white">
                 <VoicePanel />
               </div>
             </div>
