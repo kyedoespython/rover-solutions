@@ -5,7 +5,11 @@ from flask import current_app, jsonify, request, session
 from flask_login import current_user, logout_user
 from main.extensions import get_supabase_client, limiter
 from main.src.routes import auth_bp
-from main.src.services.user_services import clear_user_ip, get_user_by_id
+from main.src.services.user_services import (
+    clear_user_ip,
+    get_user_by_email,
+    get_user_by_id,
+)
 
 # Auth code only lives for 10 minutes before expiry
 AUTH_CODE_TTL = timedelta(minutes=10)
@@ -184,11 +188,18 @@ def _pending_signup_user(email=None):
 # Resolve the account a request is acting on.
 #
 # Signed-in users act on their own account; a browser that has just signed up
-# may act on the new account until it logs in.
+# may act on the new account until it logs in. Anyone else can still request a
+# code for an existing account (e.g. after leaving the signup page): the code is
+# only ever delivered to that account's email, and the routes are rate limited.
 def _request_user():
     if current_user.is_authenticated:
         return current_user
-    return _pending_signup_user(request.form.get("email"))
+
+    pending = _pending_signup_user(request.form.get("email"))
+    if pending is not None:
+        return pending
+
+    return get_user_by_email(request.form.get("email"))
 
 
 # Store a fresh code for the account.
@@ -239,7 +250,10 @@ def send_auth_code():
         return (
             jsonify(
                 ok=False,
-                errors=["Sign in to request an auth code."],
+                errors=[
+                    "We couldn't find an account with that email. "
+                    "Check the address or sign up."
+                ],
             ),
             401,
         )
