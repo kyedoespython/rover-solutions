@@ -24,6 +24,12 @@ RUN pip install --upgrade pip \
 
 FROM python:3.12-slim AS runtime
 
+# FFmpeg compresses voice uploads (and ffprobe reads their length) before they
+# are stored in Supabase Storage.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
 ENV VIRTUAL_ENV=/opt/venv \
     PATH="/opt/venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1 \

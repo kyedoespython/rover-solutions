@@ -1,11 +1,52 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 
+import { useAuth } from "../../contexts/auth";
 import { useFlash } from "../../contexts/flash";
-import { postFormData } from "../../lib/api";
+import { deleteJson, getJson, postFormData } from "../../lib/api";
 import { cutSection, decodeAudioBlob, encodeWav } from "./audioUtils";
 import { MicrophoneAccessDialog } from "./MicrophoneAccessDialog";
+import { UPLOAD_FORMATS, fileExtension } from "./uploadFormats";
 
 type RecordingStatus = "idle" | "recording" | "ready";
+
+type StorageSummary = {
+  ok: boolean;
+  used_bytes: number;
+  quota_bytes: number;
+  used_mb: number;
+  quota_mb: number;
+  remaining_mb: number;
+  percent: number;
+};
+
+type UploadResponse = {
+  ok: boolean;
+  message?: string;
+  errors?: string[];
+  recording_id?: string;
+  voice_file_path?: string;
+  audio_url?: string | null;
+  size_mb?: number;
+  compressed?: boolean;
+  storage?: StorageSummary | null;
+};
+
+type Recording = {
+  voice_id: string;
+  voice_file_path: string | null;
+  voice_author: string | null;
+  voice_description: string | null;
+  voice_recording_length_seconds: number | null;
+  uploaded_at: string | null;
+  // Short-lived signed URL; null when it could not be generated.
+  audio_url: string | null;
+};
+
+type RecordingsResponse = {
+  ok: boolean;
+  recordings: Recording[];
+  signed_url_expires_in?: number;
+};
 
 const primaryButtonClass =
   "rounded-lg border-0 bg-black px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-50";
@@ -18,7 +59,26 @@ function formatSeconds(total: number): string {
   return `${minutes}:${seconds.toString().padStart(2, "0")}`;
 }
 
+function formatMb(value: number): string {
+  return `${value.toFixed(1)} MB`;
+}
+
+function formatUploadedAt(value: string | null): string {
+  if (!value) {
+    return "";
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+  return date.toLocaleString(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}
+
 export function VoicePanel() {
+  const { user } = useAuth();
   const { pushFlash } = useFlash();
 
   const [status, setStatus] = useState<RecordingStatus>("idle");
@@ -37,6 +97,12 @@ export function VoicePanel() {
   const [transcript, setTranscript] = useState<string | null>(null);
   const [transcribing, setTranscribing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+
+  // Id of the stored row, so Delete can remove the audio from storage too.
+  const [savedRecordingId, setSavedRecordingId] = useState<string | null>(null);
+  const [storage, setStorage] = useState<StorageSummary | null>(null);
+  const [recordings, setRecordings] = useState<Recording[] | null>(null);
 
   // "Snip" selection, in seconds, read from the player's currentTime.
   const [snipStart, setSnipStart] = useState<number | null>(null);
@@ -47,6 +113,7 @@ export function VoicePanel() {
   const timerRef = useRef<number | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const bufferRef = useRef<AudioBuffer | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Revoke object URLs when the component unmounts.
   useEffect(() => {
@@ -56,6 +123,47 @@ export function VoicePanel() {
       }
     };
   }, [audioUrl]);
+
+  // Release the microphone and stop the timer if the page is left mid-recording.
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) {
+        window.clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+
+      const recorder = mediaRecorderRef.current;
+      if (recorder && recorder.state !== "inactive") {
+        recorder.stop();
+        recorder.stream.getTracks().forEach((track) => track.stop());
+      }
+    };
+  }, []);
+
+  // Load how much of the free allowance is used once the user is known.
+  useEffect(() => {
+    if (!user) {
+      return;
+    }
+
+    let cancelled = false;
+
+    void getJson<StorageSummary>("/api/voice/storage").then((summary) => {
+      if (!cancelled) {
+        setStorage(summary?.ok ? summary : null);
+      }
+    });
+
+    void getJson<RecordingsResponse>("/api/voice/recordings").then((result) => {
+      if (!cancelled) {
+        setRecordings(result?.ok ? (result.recordings ?? []) : []);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
 
   // Show our own dialog first; the browser prompt only appears once the user agrees.
   function openMicrophoneDialog() {
@@ -166,30 +274,117 @@ export function VoicePanel() {
     URL.revokeObjectURL(url);
   }
 
+  async function refreshStorage() {
+    if (!user) {
+      return;
+    }
+    const summary = await getJson<StorageSummary>("/api/voice/storage");
+    setStorage(summary?.ok ? summary : null);
+  }
+
+  async function refreshRecordings() {
+    if (!user) {
+      return;
+    }
+    const result = await getJson<RecordingsResponse>("/api/voice/recordings");
+    setRecordings(result?.ok ? (result.recordings ?? []) : []);
+  }
+
+  // Signed links expire, so fetch a fresh one when a player fails to load.
+  async function refreshRecordingUrl(recordingId: string) {
+    const result = await getJson<{ ok: boolean; audio_url?: string | null }>(
+      `/api/voice/recordings/${recordingId}/url`,
+    );
+    if (result?.ok && result.audio_url) {
+      setRecordings((rows) =>
+        (rows ?? []).map((row) =>
+          row.voice_id === recordingId
+            ? { ...row, audio_url: result.audio_url ?? null }
+            : row,
+        ),
+      );
+    }
+  }
+
+  // Uploads go through /api/voice/upload, which compresses and stores the audio.
+  async function uploadAudio(file: Blob, filename: string) {
+    if (!user) {
+      pushFlash("Sign in to upload recordings.", "error");
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append("audio", file, filename);
+
+    setUploading(true);
+    try {
+      const result = (await postFormData(
+        "/api/voice/upload",
+        formData,
+      )) as UploadResponse;
+
+      if (result.ok) {
+        setSavedRecordingId(result.recording_id ?? null);
+        if (result.storage) {
+          setStorage(result.storage);
+        } else {
+          await refreshStorage();
+        }
+        await refreshRecordings();
+
+        const size = result.size_mb != null ? ` (${formatMb(result.size_mb)})` : "";
+        const note = result.compressed ? " after compression" : "";
+        pushFlash(`Recording uploaded${size}${note}.`, "success");
+      } else {
+        const errors = result.errors ?? ["Unable to upload the recording."];
+        errors.forEach((error) => pushFlash(error, "error"));
+      }
+    } catch {
+      pushFlash("Unable to upload the recording. Please try again.", "error");
+    } finally {
+      setUploading(false);
+    }
+  }
+
   async function saveRecording() {
     if (!audioBlob) {
       return;
     }
     setSaving(true);
     try {
-      const formData = new FormData();
-      formData.append("file_name", `recording-${Date.now()}.wav`);
-      formData.append("duration", String(Math.round(duration)));
-      const result = await postFormData("/api/voice/recordings", formData);
-      if (result.ok) {
-        pushFlash(result.message ?? "Recording saved.", "success");
-      } else {
-        const errors = result.errors ?? ["Unable to save the recording."];
-        errors.forEach((error) => pushFlash(error, "error"));
-      }
-    } catch {
-      pushFlash("Unable to save the recording. Please try again.", "error");
+      await uploadAudio(audioBlob, "recording.wav");
     } finally {
       setSaving(false);
     }
   }
 
-  function deleteRecording() {
+  async function handleFilePicked(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    // Reset so picking the same file again still fires onChange.
+    event.target.value = "";
+    if (!file) {
+      return;
+    }
+
+    if (!UPLOAD_FORMATS.includes(fileExtension(file.name))) {
+      pushFlash(`Upload a ${UPLOAD_FORMATS.join(" or ")} file.`, "error");
+      return;
+    }
+
+    await uploadAudio(file, file.name);
+  }
+
+  async function deleteRecording() {
+    if (savedRecordingId) {
+      const result = await deleteJson(`/api/voice/recordings/${savedRecordingId}`);
+      if (!result?.ok) {
+        pushFlash("Unable to delete the stored recording.", "error");
+        return;
+      }
+      setSavedRecordingId(null);
+      await Promise.all([refreshStorage(), refreshRecordings()]);
+    }
+
     if (audioUrl) {
       URL.revokeObjectURL(audioUrl);
     }
@@ -201,11 +396,34 @@ export function VoicePanel() {
     setSnipStart(null);
     setSnipEnd(null);
     setStatus("idle");
+    pushFlash(savedRecordingId ? "Recording deleted." : "Recording discarded.", "success");
+  }
+
+  // Delete a recording straight from the saved list (not the one being edited).
+  async function deleteSavedRecording(recordingId: string) {
+    const result = await deleteJson(`/api/voice/recordings/${recordingId}`);
+    if (!result?.ok) {
+      pushFlash(
+        result?.errors?.[0] ?? "Unable to delete the recording.",
+        "error",
+      );
+      return;
+    }
+
+    if (savedRecordingId === recordingId) {
+      setSavedRecordingId(null);
+    }
+
+    await Promise.all([refreshStorage(), refreshRecordings()]);
     pushFlash("Recording deleted.", "success");
   }
 
   async function transcribe() {
     if (!audioBlob) {
+      return;
+    }
+    if (!user) {
+      pushFlash("Sign in to transcribe recordings.", "error");
       return;
     }
     setTranscribing(true);
@@ -266,9 +484,113 @@ export function VoicePanel() {
     pushFlash("Section removed.", "success");
   }
 
+  const saved = savedRecordingId !== null;
+
   return (
     <div className="flex h-full flex-col gap-4 p-6 text-left">
-      <h2 className="text-lg font-semibold text-black">Voice</h2>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-lg font-semibold text-black">Voice</h2>
+        {user && (
+          <span className="text-xs text-gray-500">
+            {storage
+              ? `${formatMb(storage.used_mb)} of ${formatMb(storage.quota_mb)} used · ${formatMb(storage.remaining_mb)} free`
+              : "Storage usage unavailable."}
+          </span>
+        )}
+      </div>
+
+      {user && storage && (
+        <div
+          className="h-1.5 w-full overflow-hidden rounded-full bg-gray-200"
+          role="progressbar"
+          aria-valuenow={storage.percent}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label="Voice storage used"
+        >
+          <div
+            className="h-1.5 rounded-full bg-black"
+            style={{ width: `${Math.min(100, storage.percent)}%` }}
+          />
+        </div>
+      )}
+
+      {user && (
+        <section className="rounded-lg border border-gray-200">
+          <div className="flex items-baseline justify-between gap-2 border-b border-gray-200 px-3 py-2">
+            <h3 className="text-sm font-semibold text-black">Saved recordings</h3>
+            <span className="text-xs text-gray-500">
+              {recordings?.length ?? 0} stored
+            </span>
+          </div>
+
+          {recordings === null ? (
+            <p className="px-3 py-3 text-xs text-gray-500">
+              Loading recordings…
+            </p>
+          ) : recordings.length === 0 ? (
+            <p className="px-3 py-3 text-xs text-gray-500">
+              Nothing saved yet. Record or upload audio to get started.
+            </p>
+          ) : (
+            <ul className="divide-y divide-gray-100">
+              {recordings.map((recording) => (
+                <li
+                  key={recording.voice_id}
+                  className="flex flex-col gap-2 px-3 py-3"
+                >
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <span className="text-sm text-black">
+                      {recording.voice_description || "Voice recording"}
+                    </span>
+                    <span className="text-xs text-gray-500">
+                      {recording.voice_recording_length_seconds != null
+                        ? formatSeconds(
+                            recording.voice_recording_length_seconds,
+                          )
+                        : "length unknown"}
+                      {recording.uploaded_at
+                        ? ` · ${formatUploadedAt(recording.uploaded_at)}`
+                        : ""}
+                    </span>
+                  </div>
+
+                  {recording.audio_url ? (
+                    <audio
+                      controls
+                      preload="none"
+                      src={recording.audio_url}
+                      className="w-full"
+                      onError={() => void refreshRecordingUrl(recording.voice_id)}
+                    />
+                  ) : (
+                    <p className="text-xs text-gray-500">
+                      Playback link unavailable.{" "}
+                      <button
+                        type="button"
+                        className="underline"
+                        onClick={() => void refreshRecordingUrl(recording.voice_id)}
+                      >
+                        Retry
+                      </button>
+                    </p>
+                  )}
+
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => void deleteSavedRecording(recording.voice_id)}
+                      className={secondaryButtonClass}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
 
       {status === "idle" && (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
@@ -282,6 +604,31 @@ export function VoicePanel() {
           >
             Record
           </button>
+
+          {user ? (
+            <>
+              <span className="text-xs text-gray-400">or</span>
+              <label
+                className={`cursor-pointer rounded-lg border border-black px-6 py-3 text-base font-semibold text-black transition-colors hover:bg-black hover:text-white ${
+                  uploading ? "pointer-events-none opacity-50" : ""
+                }`}
+              >
+                {uploading ? "Uploading…" : `Upload ${UPLOAD_FORMATS.join(" / ")}`}
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept={UPLOAD_FORMATS.join(",")}
+                  className="hidden"
+                  onChange={(event) => void handleFilePicked(event)}
+                  disabled={uploading}
+                />
+              </label>
+            </>
+          ) : (
+            <p className="text-xs text-gray-400">
+              Sign in to upload files, save recordings, or transcribe audio.
+            </p>
+          )}
         </div>
       )}
 
@@ -313,6 +660,8 @@ export function VoicePanel() {
             onEnded={() => setIsPlaying(false)}
           />
 
+          <p className="text-xs text-gray-500">Length {formatSeconds(duration)}</p>
+
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" onClick={togglePlayback} className={secondaryButtonClass}>
               {isPlaying ? "Pause" : "Play"}
@@ -323,21 +672,23 @@ export function VoicePanel() {
             <button
               type="button"
               onClick={() => void saveRecording()}
-              disabled={saving}
+              disabled={saving || uploading || saved || !user}
+              title={user ? undefined : "Sign in to save recordings."}
               className={primaryButtonClass}
             >
-              {saving ? "Saving…" : "Save"}
+              {saved ? "Saved" : saving || uploading ? "Saving…" : "Save"}
             </button>
             <button
               type="button"
               onClick={() => void transcribe()}
-              disabled={transcribing}
+              disabled={transcribing || !user}
+              title={user ? undefined : "Sign in to transcribe recordings."}
               className={primaryButtonClass}
             >
               {transcribing ? "Transcribing…" : "Transcribe"}
             </button>
-            <button type="button" onClick={deleteRecording} className={secondaryButtonClass}>
-              Delete
+            <button type="button" onClick={() => void deleteRecording()} className={secondaryButtonClass}>
+              {saved ? "Delete" : "Discard"}
             </button>
           </div>
 
@@ -357,7 +708,7 @@ export function VoicePanel() {
               <button
                 type="button"
                 onClick={applySnip}
-                disabled={snipStart == null || snipEnd == null}
+                disabled={snipStart == null || snipEnd == null || saved}
                 className={primaryButtonClass}
               >
                 Cut section

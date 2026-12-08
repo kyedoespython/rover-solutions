@@ -1,8 +1,7 @@
-# Future Work & Placeholders
+# Future Work & Notes
 
-This file tracks what was added in the voice/Whisper work and the pieces that
-are still placeholders (tables not created yet, migrations not applied, and
-features left for later).
+This file records what the voice/Whisper work added and what is deliberately
+left for later.
 
 ---
 
@@ -13,62 +12,71 @@ features left for later).
 New `voice` blueprint:
 
 - `main/src/routes/voice/voice_route.py`
-  - `POST /api/voice/transcribe` — streams an uploaded audio file to Groq's
-    Whisper API and returns the transcript. Works now.
-  - `POST /api/voice/recordings` — saves recording metadata (**placeholder**).
-  - `GET /api/voice/recordings` — lists the user's recordings (**placeholder**).
-  - `DELETE /api/voice/recordings/<recording_id>` — deletes a recording
-    (**placeholder**).
+  - `POST /api/voice/upload` - compresses an uploaded `.wav` / `.mp3` with
+    FFmpeg, stores it in the private `Festre Audio Files` bucket, and writes the
+    object path to `Festre Voice.voice_file_path`. Signed in, 10 uploads per day.
+  - `GET /api/voice/storage` - returns how much of the account's free allowance
+    is used, in MB (50 MB by default, `VOICE_STORAGE_QUOTA_MB`).
+  - `POST /api/voice/transcribe` - streams an uploaded audio file to Groq's
+    Whisper API and returns the transcript. Signed in, 10 per minute.
+  - `GET /api/voice/recordings` - lists the account's `Festre Voice` rows,
+    newest first by `uploaded_at`, each with a signed playback URL.
+  - `GET /api/voice/recordings/<voice_id>/url` - returns a fresh signed URL for
+    one recording when a previously issued link has expired.
+  - `DELETE /api/voice/recordings/<voice_id>` - deletes the row and the stored
+    audio object.
 - `main/src/routes/__init__.py` and `main/__init__.py` — register `voice_bp`.
 - Requires the `GROQ_API_KEY` environment variable.
 - Added `groq==1.7.0` to `requirements.txt` and `requirements-container.txt`.
+- The runtime Docker image installs FFmpeg (and ffprobe).
 
 ### Frontend
 
 - `display/src/components/voice/VoicePanel.tsx` — the "Festre Voice" UI:
-  record, stop, play, download `.wav`, save, delete, **Snip** (cut a section),
-  and transcribe.
+  record, stop, play, download `.wav`, save (uploads and stores the audio),
+  delete, **Snip** (cut a section), transcribe, file upload, a live
+  "used / free MB" storage bar, and a **Saved recordings** list that plays from
+  signed URLs and can delete any stored recording.
+- `display/src/components/voice/uploadFormats.ts` — the `UPLOAD_FORMATS` array
+  (`.wav`, `.mp3`) shared by the picker and client-side validation.
+- `display/src/components/voice/MicrophoneAccessDialog.tsx` — in-app microphone
+  permission dialog shown before the browser prompt (focus-trapped, Escape to
+  dismiss).
 - `display/src/components/voice/audioUtils.ts` — decode recordings, cut a
   section, and encode a 16-bit PCM WAV file.
-- `display/src/lib/api.ts` — added `postFormData` for multipart uploads.
+- `display/src/lib/api.ts` — added `postFormData`, `getJson` and `deleteJson`.
 - `display/src/pages/home/HomePage.tsx` — redesigned the showcase box with a
-  black side navigation (logo + "Festre Voice") and an inner content box.
+  white side navigation (logo + "Festre Voice") and an inner content box.
 
 ---
 
-## Placeholder tables (NOT created yet)
+## Voice storage (live)
 
-The recording endpoints reference these tables. Create them before the save /
-list / delete endpoints will work.
+Uploads are stored in the **private** `Festre Audio Files` bucket (5 MB per
+file, `audio/wav` and `audio/mp3`) under `<user_id>/<uuid>.mp3` (or the original
+extension when FFmpeg is unavailable), and the path is recorded in
+`Festre Voice.voice_file_path` with an `uploaded_at` timestamp.
 
-### `recordings`
-
-| Column        | Type        | Notes                          |
-|---------------|-------------|--------------------------------|
-| recording_id  | uuid        | PK, `gen_random_uuid()`        |
-| user_id       | uuid        | FK → `accounts.user_id`        |
-| file_name     | text        |                                |
-| duration      | text        | seconds (int is fine too)      |
-| audio_path    | text        | Supabase Storage path (future) |
-| created_at    | timestamptz |                                |
-
-### `transcriptions`
-
-| Column           | Type        | Notes                            |
-|------------------|-------------|----------------------------------|
-| transcription_id | uuid        | PK, `gen_random_uuid()`          |
-| recording_id     | uuid        | FK → `recordings.recording_id`   |
-| user_id          | uuid        | FK → `accounts.user_id`          |
-| transcript       | text        |                                  |
-| language         | text        |                                  |
-| created_at       | timestamptz |                                  |
+- **Playback:** because the bucket is private, the API issues short-lived signed
+  URLs (`VOICE_SIGNED_URL_TTL_SECONDS`, default 3600). The browser never gets a
+  permanent public link, and `GET /api/voice/recordings/<id>/url` refreshes an
+  expired one.
+- **Compression:** FFmpeg re-encodes to mono 16 kHz MP3 at 48 kbps. The
+  Dockerfile installs FFmpeg; locally install it (`winget install Gyan.FFmpeg`)
+  or uploads fall back to storing the original file.
+- **Quota:** 50 MB per account, set with `VOICE_STORAGE_QUOTA_MB`. Usage is the
+  sum of the account's objects in the bucket, so it stays correct even if rows
+  are edited by hand.
+- **No `recordings` / `transcriptions` tables are used.** Earlier drafts of
+  this file proposed them; the feature uses `Festre Voice` directly.
+- The `Festre Voice` table grants are applied, so uploads persist.
 
 ---
 
 ## Schema alignment (schema.md vs the live database)
 
-`schema.md` matches the live Supabase database. The backend now uses those
-column names directly:
+`schema.md` matches the live Supabase database. The backend uses those column
+names directly:
 
 1. **`accounts`** uses `account_email`, `account_username`,
    `account_password`, `account_created_at` and `user_id` (uuid).
@@ -87,8 +95,8 @@ column names directly:
    references `accounts.account_email`.
 5. **`logins`** and **`signups`** tables exist in `schema.md` but the backend
    does not write to them yet.
-6. The voice endpoints still reference the placeholder `recordings` /
-   `transcriptions` tables (see above); the live DB only has `Festre Voice`.
+6. **`Festre Voice`** is the only table the voice feature uses; there are no
+   placeholder `recordings` / `transcriptions` tables.
 
 ---
 
@@ -96,12 +104,13 @@ column names directly:
 
 - **`.mp3` export** — browsers cannot natively encode MP3. Needs a JS encoder
   (e.g. `lamejs`) or server-side conversion. Only `.wav` is wired up now.
-- **Audio storage** — persist the audio bytes to Supabase Storage (a bucket)
-  and link them via `recordings.audio_path`.
-- **Server-side delete** — `DELETE /api/voice/recordings/<id>` is stubbed; wire
-  it to the real `recordings` table once created.
-- **List recordings in the UI** — `GET /api/voice/recordings` exists but has no
-  frontend list yet.
+- **Saved-list pagination** — `GET /api/voice/recordings` returns every row for
+  the account. Add paging (and a "load more" control) if accounts accumulate
+  hundreds of recordings.
 - **Snip UX** — replace the playhead markers with a visual waveform/selection.
-- **Auth on voice endpoints** — transcription is open; decide whether
-  recordings require login (the save/list/delete endpoints already do).
+- **Orphan cleanup** — a failed row insert already removes the uploaded object;
+  a periodic sweep for objects with no matching row would cover crashes
+  between the two writes.
+- **Quota enforcement race** — two simultaneous uploads can both pass the
+  usage check. A per-user lock or a server-side size column would make the
+  quota strict under concurrency.

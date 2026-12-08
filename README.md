@@ -30,7 +30,7 @@ The guiding principle is simple: **the AI understands the question, but Python p
 
 Festre is designed for analysts, founders, and teams who want the speed of conversational tooling without sacrificing trust in their numbers. It is a proprietary product built by **Rover Solutions**.
 
-The platform foundation — accounts, authentication, contact, and the React application shell — is implemented today. The voice and analysis pipeline is under active development.
+The platform foundation — accounts, authentication, contact, and the React application shell — is implemented today, along with voice capture, private storage, signed playback, and Whisper transcription. The data-analysis pipeline is under active development.
 
 ## Why Festre
 
@@ -239,6 +239,31 @@ Voice ──▶ Whisper (speech-to-text) ──▶ Analysis agent ──▶ Pyth
   <tr><td><code>/contact</code></td><td>Contact form</td></tr>
 </table>
 
+## Festre Voice
+
+The voice panel records in the browser or accepts an uploaded file.
+
+- **Accepted upload formats:** `.wav` and `.mp3` (`UPLOAD_FORMATS` in `voice_route.py`, mirrored in `display/src/components/voice/uploadFormats.ts`).
+- **Compression:** uploads are re-encoded to mono 16 kHz MP3 at 48 kbps with FFmpeg before they are stored. If FFmpeg is unavailable the original file is stored unchanged.
+- **Storage:** files go to the private `Festre Audio Files` bucket under `<user_id>/`, and the object path is written to `Festre Voice.voice_file_path` with an `uploaded_at` timestamp.
+- **Playback:** the bucket is private, so the API returns short-lived signed URLs (`VOICE_SIGNED_URL_TTL_SECONDS`, default 3600) instead of permanent links. The saved-recordings list refreshes an expired link through the `/url` endpoint.
+- **Free allowance:** 50 MB per account (`VOICE_STORAGE_QUOTA_MB`). The panel shows used/free MB and a usage bar.
+- **Rate limits:** 10 uploads per day per account, and 10 transcriptions per minute.
+
+| Endpoint | Method | Notes |
+|---|---|---|
+| `/api/voice/upload` | POST | Signed in · 10/day · `.wav` / `.mp3` · returns a signed URL |
+| `/api/voice/storage` | GET | Signed in · used and quota in MB |
+| `/api/voice/transcribe` | POST | Signed in · 10/min |
+| `/api/voice/recordings` | GET | Signed in · the account's rows, newest first, with signed URLs |
+| `/api/voice/recordings/<id>/url` | GET | Signed in · a fresh signed URL for one recording |
+| `/api/voice/recordings/<id>` | DELETE | Signed in · deletes the row and stored object |
+
+The `Festre Voice` table needs the service-role grant
+(`grant select, insert, update, delete on public."Festre Voice" to service_role;`),
+and the `Festre Audio Files` bucket must stay **private** for signed URLs to be
+the only way in.
+
 ## Getting started
 
 ### Prerequisites
@@ -248,6 +273,7 @@ Voice ──▶ Whisper (speech-to-text) ──▶ Analysis agent ──▶ Pyth
 - A Supabase project
 - A Resend API key
 - Redis (optional locally; required in production)
+- FFmpeg (voice uploads are compressed with it; `winget install Gyan.FFmpeg` on Windows)
 
 ### Install
 
@@ -318,6 +344,10 @@ npm run build
     <tr><td><code>SUPABASE_SECRET_KEY</code></td><td>Server-only key used by the backend for database access.</td></tr>
     <tr><td><code>SUPABASE_PUBLISHABLE_KEY</code></td><td>Optional fallback key for local setups.</td></tr>
     <tr><td><code>RESEND_API_KEY</code></td><td>Sends verification-code emails.</td></tr>
+    <tr><td><code>GROQ_API_KEY</code></td><td>Groq key used by Whisper transcription.</td></tr>
+    <tr><td><code>WHISPER_LANGUAGE</code></td><td>Optional transcription language; defaults to <code>en</code>.</td></tr>
+    <tr><td><code>VOICE_STORAGE_QUOTA_MB</code></td><td>Free voice storage per account, in MB; defaults to <code>50</code>.</td></tr>
+    <tr><td><code>VOICE_SIGNED_URL_TTL_SECONDS</code></td><td>Lifetime of voice playback links, in seconds; defaults to <code>3600</code>.</td></tr>
     <tr><td><code>TRUSTED_HOSTS</code></td><td>Optional comma-separated Host-header allowlist.</td></tr>
     <tr><td><code>ROVER_DOMAIN</code></td><td>Public domain used by deployment tooling.</td></tr>
   </table>

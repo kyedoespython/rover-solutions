@@ -24,6 +24,7 @@ export function MicrophoneAccessDialog({
   onDismiss,
 }: MicrophoneAccessDialogProps) {
   const allowButtonRef = useRef<HTMLButtonElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   // Keep the latest dismiss handler without re-running the keyboard effect.
   const onDismissRef = useRef(onDismiss);
 
@@ -31,22 +32,58 @@ export function MicrophoneAccessDialog({
     onDismissRef.current = onDismiss;
   });
 
-  // Focus the primary action on open and close on Escape.
+  // Focus the primary action on open, keep Tab inside the dialog, close on
+  // Escape, and give focus back to the page when the dialog closes.
   useEffect(() => {
     if (!open) {
       return;
     }
 
+    const previouslyFocused = document.activeElement as HTMLElement | null;
     allowButtonRef.current?.focus();
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         onDismissRef.current();
+        return;
+      }
+
+      if (event.key !== "Tab") {
+        return;
+      }
+
+      const dialog = dialogRef.current;
+      if (!dialog) {
+        return;
+      }
+
+      const focusable = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      );
+
+      if (focusable.length === 0) {
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
       }
     }
 
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      previouslyFocused?.focus?.();
+    };
   }, [open]);
 
   // Lock background scrolling while the dialog covers the page.
@@ -77,6 +114,7 @@ export function MicrophoneAccessDialog({
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="microphone-dialog-title"

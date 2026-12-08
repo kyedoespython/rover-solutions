@@ -153,6 +153,54 @@ export async function postFormData(
   return result.data;
 }
 
+// GET a JSON endpoint, returning null when it fails or is not JSON.
+export async function getJson<T>(path: string): Promise<T | null> {
+  try {
+    const response = await fetch(path, {
+      credentials: "same-origin",
+      headers: { Accept: "application/json" },
+    });
+
+    if (!response.ok) {
+      return null;
+    }
+
+    return (await response.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
+async function sendDelete(
+  path: string,
+  token: string,
+): Promise<{ status: number; data: ApiResponse | null }> {
+  const response = await fetch(path, {
+    method: "DELETE",
+    credentials: "same-origin",
+    headers: {
+      Accept: "application/json",
+      "X-CSRFToken": token,
+    },
+  });
+
+  const data = (await response.json().catch(() => null)) as ApiResponse | null;
+  return { status: response.status, data };
+}
+
+export async function deleteJson(path: string): Promise<ApiResponse | null> {
+  let token = await getCsrfToken();
+  let result = await sendDelete(path, token);
+
+  if (isCsrfFailure(result.status, result.data)) {
+    csrfToken = null;
+    token = await getCsrfToken();
+    result = await sendDelete(path, token);
+  }
+
+  return result.data;
+}
+
 export async function fetchSession(): Promise<SessionResponse> {
   // Called on load and after login/logout to keep the UI's user in sync.
   const response = await fetch("/api/session", {
