@@ -22,6 +22,9 @@ export type ApiResponse = {
   transcript?: string;
   // Voice recording save result.
   recording_id?: string | null;
+  // When an auth code was sent: its exact expiry (ISO 8601) and lifetime.
+  auth_code_expires_at?: string;
+  auth_code_expires_in?: number;
 };
 
 // Cached CSRF token; null means "not fetched yet" (or the session expired).

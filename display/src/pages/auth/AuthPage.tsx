@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { buttonClass, headingClass, inputClass, subtitleClass } from "../../components/forms/authStyles";
@@ -10,8 +10,52 @@ import { postForm } from "../../lib/api";
 // Tracks which async action is running so each button can show its own spinner text.
 type BusyAction = "send" | "verify" | "logout" | null;
 
-// Router state handed over by the signup page: the address that needs a code.
-type AuthPageState = { email?: string } | null;
+// Router state handed over by the signup page: the address that needs a code
+// and, when the code was just sent, its expiry time.
+type AuthPageState = {
+  email?: string;
+  codeExpiresAt?: string | null;
+} | null;
+
+// Keep the expiry across a reload so the timer continues instead of restarting.
+const EXPIRY_STORAGE_KEY = "festre:auth-code-expiry";
+
+function readStoredExpiry(email: string): number | null {
+  if (!email) {
+    return null;
+  }
+  try {
+    const raw = sessionStorage.getItem(EXPIRY_STORAGE_KEY);
+    if (!raw) {
+      return null;
+    }
+    const parsed = JSON.parse(raw) as { email?: string; expiresAt?: number };
+    if (parsed.email !== email || typeof parsed.expiresAt !== "number") {
+      return null;
+    }
+    return parsed.expiresAt;
+  } catch {
+    return null;
+  }
+}
+
+function storeExpiry(email: string, expiresAt: number) {
+  try {
+    sessionStorage.setItem(
+      EXPIRY_STORAGE_KEY,
+      JSON.stringify({ email, expiresAt }),
+    );
+  } catch {
+    // Storage may be unavailable (private mode); the in-memory timer still runs.
+  }
+}
+
+function formatCountdown(ms: number): string {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return `${minutes}:${seconds.toString().padStart(2, "0")}`;
+}
 
 export default function AuthPage() {
   const location = useLocation();
@@ -20,11 +64,51 @@ export default function AuthPage() {
   const { pushFlash } = useFlash();
 
   // Prefill the email captured at signup so the user can resend without retyping.
-  const [email, setEmail] = useState(
-    (location.state as AuthPageState)?.email ?? "",
-  );
+  const initialState = location.state as AuthPageState;
+  const initialEmail = initialState?.email ?? "";
+
+  const [email, setEmail] = useState(initialEmail);
   const [authCode, setAuthCode] = useState("");
   const [busy, setBusy] = useState<BusyAction>(null);
+
+  // Countdown for the auth code: the time it was sent + 10 minutes.
+  const [codeExpiresAt, setCodeExpiresAt] = useState<number | null>(() => {
+    if (initialState?.codeExpiresAt) {
+      const fromState = new Date(initialState.codeExpiresAt).getTime();
+      if (!Number.isNaN(fromState)) {
+        return fromState;
+      }
+    }
+    return readStoredExpiry(initialEmail);
+  });
+  const [remainingMs, setRemainingMs] = useState(() =>
+    codeExpiresAt ? Math.max(0, codeExpiresAt - Date.now()) : 0,
+  );
+
+  // Tick once a second while a code is pending; stop at zero.
+  useEffect(() => {
+    if (codeExpiresAt == null) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setRemainingMs(Math.max(0, codeExpiresAt - Date.now()));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [codeExpiresAt]);
+
+  // Start (or restart) the countdown from the expiry the server reports.
+  function startCountdown(expiresAtIso: string | undefined) {
+    if (!expiresAtIso) {
+      return;
+    }
+    const expiresAt = new Date(expiresAtIso).getTime();
+    if (Number.isNaN(expiresAt)) {
+      return;
+    }
+    setCodeExpiresAt(expiresAt);
+    setRemainingMs(Math.max(0, expiresAt - Date.now()));
+    storeExpiry(email, expiresAt);
+  }
 
   // Ask the backend to email a one-time code. Signed-in users are identified by
   // their session; signed-out users by the email they signed up with.
@@ -37,6 +121,7 @@ export default function AuthPage() {
 
       if (result.ok) {
         pushFlash(result.message ?? "auth code sent to your inbox", "success");
+        startCountdown(result.auth_code_expires_at);
       } else {
         const errors = result.errors ?? [
           result.message ?? "Unable to send an auth code.",
@@ -163,6 +248,19 @@ export default function AuthPage() {
               <button className={buttonClass} type="submit" disabled={busy === "send"}>
                 {busy === "send" ? "Sending…" : "Send auth code"}
               </button>
+
+              {codeExpiresAt != null && (
+                <p
+                  role="timer"
+                  className={`text-center text-[13px] ${
+                    remainingMs > 0 ? "text-white/60" : "text-red-400"
+                  }`}
+                >
+                  {remainingMs > 0
+                    ? `Auth code expires in ${formatCountdown(remainingMs)}`
+                    : "Your auth code has expired. Send a new one."}
+                </p>
+              )}
             </form>
 
             <form className="mt-8" onSubmit={handleVerify}>

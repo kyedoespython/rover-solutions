@@ -30,8 +30,11 @@ export default function SignupPage() {
           result.message ?? "Your account has been created.",
           "success",
         );
-        await sendAuthCode(email);
-        navigate(result.redirect ?? "/auth", { replace: true, state: { email } });
+        const codeExpiresAt = await sendAuthCode(email);
+        navigate(result.redirect ?? "/auth", {
+          replace: true,
+          state: { email, codeExpiresAt },
+        });
       } else {
         const errors = result.errors ?? [
           result.message ?? "Unable to create an account. Please try again.",
@@ -46,22 +49,25 @@ export default function SignupPage() {
   }
 
   // Ask the backend to email the one-time code for this address. The auth page
-  // also exposes this, so a failure here is not fatal.
-  async function sendAuthCode(address: string) {
+  // also exposes this, so a failure here is not fatal. Returns the code's
+  // expiry so the auth page can show an accurate countdown.
+  async function sendAuthCode(address: string): Promise<string | null> {
     try {
       const result = await postForm("/api/auth/send-code", { email: address });
 
       if (result.ok) {
         pushFlash(result.message ?? "auth code sent to your inbox", "success");
-      } else {
-        const errors = result.errors ?? [
-          result.message ?? "Unable to send an auth code.",
-        ];
-        errors.forEach((error) => pushFlash(error, "error"));
+        return result.auth_code_expires_at ?? null;
       }
+
+      const errors = result.errors ?? [
+        result.message ?? "Unable to send an auth code.",
+      ];
+      errors.forEach((error) => pushFlash(error, "error"));
     } catch {
       pushFlash("Unable to send an auth code. Please try again.", "error");
     }
+    return null;
   }
 
   return (

@@ -343,7 +343,12 @@ npm run build
     <tr><td><code>SUPABASE_URL</code></td><td>Supabase project URL.</td></tr>
     <tr><td><code>SUPABASE_SECRET_KEY</code></td><td>Server-only key used by the backend for database access.</td></tr>
     <tr><td><code>SUPABASE_PUBLISHABLE_KEY</code></td><td>Optional fallback key for local setups.</td></tr>
-    <tr><td><code>RESEND_API_KEY</code></td><td>Sends verification-code emails.</td></tr>
+    <tr><td><code>RESEND_API_KEY</code></td><td>Sends verification-code emails (used when SMTP is not configured).</td></tr>
+    <tr><td><code>AUTH_EMAIL_FROM</code></td><td>From address for auth-code emails. Defaults to <code>SMTP_USER</code>, then <code>onboarding@resend.dev</code>.</td></tr>
+    <tr><td><code>SMTP_HOST</code></td><td>Optional SMTP relay (e.g. <code>smtp-relay.brevo.com</code>, <code>smtp.gmail.com</code>). When set, auth emails go through SMTP instead of Resend and can reach any recipient.</td></tr>
+    <tr><td><code>SMTP_PORT</code></td><td>SMTP port; defaults to <code>587</code> (STARTTLS).</td></tr>
+    <tr><td><code>SMTP_USER</code> / <code>SMTP_PASSWORD</code></td><td>SMTP login. <code>SMTP_USER</code> also becomes the default From address.</td></tr>
+    <tr><td><code>SMTP_USE_TLS</code></td><td>Use STARTTLS; defaults to <code>true</code>.</td></tr>
     <tr><td><code>GROQ_API_KEY</code></td><td>Groq key used by Whisper transcription.</td></tr>
     <tr><td><code>WHISPER_LANGUAGE</code></td><td>Optional transcription language; defaults to <code>en</code>.</td></tr>
     <tr><td><code>VOICE_STORAGE_QUOTA_MB</code></td><td>Free voice storage per account, in MB; defaults to <code>50</code>.</td></tr>
@@ -443,7 +448,12 @@ Render runs this project as a **Docker** service — select **Docker** as the ru
 | `SUPABASE_URL` | Your Supabase project URL. |
 | `SUPABASE_SECRET_KEY` | Server-only Supabase key (preferred). |
 | `SUPABASE_PUBLISHABLE_KEY` | Optional fallback; requires RLS policies for `anon`. |
-| `RESEND_API_KEY` | Resend API key for verification emails. |
+| `RESEND_API_KEY` | Resend API key for verification emails (when SMTP is not configured). |
+| `AUTH_EMAIL_FROM` | From address for verification emails. |
+| `SMTP_HOST` | Optional SMTP relay. When set, verification emails use SMTP and can reach any recipient (single-sender providers like Brevo or SendGrid work without a domain). |
+| `SMTP_PORT` | SMTP port, default `587`. |
+| `SMTP_USER` / `SMTP_PASSWORD` | SMTP credentials; `SMTP_USER` is the default From address. |
+| `SMTP_USE_TLS` | STARTTLS toggle, default `true`. |
 | `TRUSTED_HOSTS` | Your public hostname(s), including the `*.onrender.com` host, e.g. `festre.onrender.com,www.festre.com`. Leave unset to skip Host-header checks. |
 | `APP_ENV` | `production` (already the image default). |
 

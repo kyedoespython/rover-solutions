@@ -10,6 +10,14 @@ from main.src.services.user_services import clear_user_ip, get_user_by_id
 # Auth code only lives for 10 minutes before expiry
 AUTH_CODE_TTL = timedelta(minutes=10)
 
+# From address for auth-code emails. For Resend this must be on a verified
+# domain. For SMTP it should be the verified sender (defaults to SMTP_USER).
+AUTH_EMAIL_FROM = (
+    os.environ.get("AUTH_EMAIL_FROM")
+    or os.environ.get("SMTP_USER")
+    or "onboarding@resend.dev"
+)
+
 # A brand-new signup may request its first code without logging in, but only
 # from the browser that signed up and only for a short window. This stops
 # outside parties from making the server email codes to other people's accounts.
@@ -36,27 +44,115 @@ def _parse_timestamp(value):
         parsed = parsed.replace(tzinfo=timezone.utc)
     return parsed
 
-# send the auth code to the users email address via resend api
-def _send_auth_code(email, code):
-    import resend # email client
+def _auth_email_parts(email, code):
+    """Build the subject plus text/HTML bodies for an auth-code email."""
+    subject = "Your Festre auth code"
+    text = (
+        f"Your Festre auth code is {code}.\n\n"
+        "It expires in 10 minutes. If you did not request it, ignore this email."
+    )
+    html = (
+        f"<p>Your Festre auth code is <strong>{code}</strong>.</p>"
+        "<p>It expires in 10 minutes. If you did not request it, ignore this "
+        "email.</p>"
+    )
+    return subject, text, html
+
+
+def _send_via_resend(email, code):
+    import resend  # email client
 
     api_key = os.environ.get("RESEND_API_KEY")
     if not api_key:
         current_app.logger.error("RESEND_API_KEY is not set; auth code was not sent.")
-        return
+        return False, "Email delivery is not configured."
 
+    subject, text, html = _auth_email_parts(email, code)
     resend.api_key = api_key
     try:
         resend.Emails.send(
             {
-                "from": "onboarding@resend.dev",
+                "from": AUTH_EMAIL_FROM,
                 "to": [email],
-                "subject": "Your auth code",
-                "html": f"<p>Your auth code is <strong>{code}</strong>.</p>",
+                "subject": subject,
+                "text": text,
+                "html": html,
             }
         )
     except Exception as exc:
-        current_app.logger.error("Failed to send auth code: %s", exc)
+        # The usual cause is an unverified Resend domain: until one is verified,
+        # Resend rejects every recipient except the account owner. Log the real
+        # error for the operator but keep the public message generic.
+        current_app.logger.error(
+            "Failed to send auth code to %s from %s: %s",
+            email,
+            AUTH_EMAIL_FROM,
+            exc,
+        )
+        return False, (
+            "We couldn't send the auth code email. Please try again later."
+        )
+    return True, None
+
+
+def _send_via_smtp(email, code):
+    """Send through any SMTP relay (Brevo, Gmail, SendGrid, ...).
+
+    SMTP providers that allow single-sender verification (rather than a whole
+    domain) let the app email arbitrary signups without owning a domain.
+    """
+    import smtplib
+    from email.message import EmailMessage
+
+    host = os.environ.get("SMTP_HOST")
+    try:
+        port = int(os.environ.get("SMTP_PORT", "587"))
+    except ValueError:
+        port = 587
+    user = os.environ.get("SMTP_USER")
+    password = os.environ.get("SMTP_PASSWORD")
+    use_tls = os.environ.get("SMTP_USE_TLS", "true").strip().lower() not in {
+        "0",
+        "false",
+        "no",
+        "off",
+    }
+
+    subject, text, html = _auth_email_parts(email, code)
+    message = EmailMessage()
+    message["From"] = AUTH_EMAIL_FROM
+    message["To"] = email
+    message["Subject"] = subject
+    message.set_content(text)
+    message.add_alternative(html, subtype="html")
+
+    try:
+        with smtplib.SMTP(host, port, timeout=20) as server:
+            if use_tls:
+                server.starttls()
+            if user and password:
+                server.login(user, password)
+            server.send_message(message)
+    except Exception as exc:
+        current_app.logger.error(
+            "Failed to send auth code to %s via SMTP %s:%s: %s",
+            email,
+            host,
+            port,
+            exc,
+        )
+        return False, (
+            "We couldn't send the auth code email. Please try again later."
+        )
+    return True, None
+
+
+# send the auth code to the users email address
+def _send_auth_code(email, code):
+    # SMTP wins when configured; otherwise fall back to Resend.
+    if os.environ.get("SMTP_HOST"):
+        return _send_via_smtp(email, code)
+    return _send_via_resend(email, code)
 
 # Return the account a freshly signed-up browser may act for, or None.
 #
@@ -101,13 +197,14 @@ def _request_user():
 # a duplicate row on every send. Keep one row per account instead: update the
 # existing row when there is one, otherwise insert.
 def _issue_auth_code(client, user_id, code, now):
+    expires_at = now + AUTH_CODE_TTL
     payload = {
         "user_id": user_id,
         "authenticated": False,
         "authenticated_at": None,
         "authentication_code": code,
         "auth_code_created_at": now.isoformat(),
-        "auth_code_expires_at": (now + AUTH_CODE_TTL).isoformat(),
+        "auth_code_expires_at": expires_at.isoformat(),
         "auth_code_expired": False,
     }
 
@@ -126,6 +223,8 @@ def _issue_auth_code(client, user_id, code, now):
         ).execute()
     else:
         client.table("authentication").insert(payload).execute()
+
+    return expires_at
 
 
 # route for sending auth code securely,
@@ -161,7 +260,7 @@ def send_auth_code():
     # Store the code with its validity window before emailing it, so a code is
     # never delivered unless the database accepted it.
     try:
-        _issue_auth_code(client, user.id, code, now)
+        expires_at = _issue_auth_code(client, user.id, code, now)
     except Exception as exc:
         current_app.logger.error("Failed to store auth code: %s", exc)
         return (
@@ -172,12 +271,24 @@ def send_auth_code():
             500,
         )
 
-    _send_auth_code(user.email, code)
+    sent, send_error = _send_auth_code(user.email, code)
+
+    if not sent:
+        return (
+            jsonify(
+                ok=False,
+                errors=[send_error or "Unable to send an auth code."],
+            ),
+            502,
+        )
 
     return jsonify(
         ok=True,
         message="auth code sent to your inbox",
         category="success",
+        # The UI shows a countdown from this exact expiry time.
+        auth_code_expires_at=expires_at.isoformat(),
+        auth_code_expires_in=int(AUTH_CODE_TTL.total_seconds()),
     )
 
 
