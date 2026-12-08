@@ -344,7 +344,7 @@ npm run build
     <tr><td><code>SUPABASE_SECRET_KEY</code></td><td>Server-only key used by the backend for database access.</td></tr>
     <tr><td><code>SUPABASE_PUBLISHABLE_KEY</code></td><td>Optional fallback key for local setups.</td></tr>
     <tr><td><code>RESEND_API_KEY</code></td><td>Sends verification-code emails (used when SMTP is not configured).</td></tr>
-    <tr><td><code>AUTH_EMAIL_FROM</code></td><td>From address for auth-code emails. Defaults to <code>SMTP_USER</code>, then <code>onboarding@resend.dev</code>.</td></tr>
+    <tr><td><code>AUTH_EMAIL_FROM</code></td><td>From address for auth-code emails. Defaults to <code>SMTP_USER</code>, then the verified <code>Festre &lt;no-reply@rover-solutions.com&gt;</code> sender.</td></tr>
     <tr><td><code>SMTP_HOST</code></td><td>Optional SMTP relay (e.g. <code>smtp-relay.brevo.com</code>, <code>smtp.gmail.com</code>). When set, auth emails go through SMTP instead of Resend and can reach any recipient.</td></tr>
     <tr><td><code>SMTP_PORT</code></td><td>SMTP port; defaults to <code>587</code> (STARTTLS).</td></tr>
     <tr><td><code>SMTP_USER</code> / <code>SMTP_PASSWORD</code></td><td>SMTP login. <code>SMTP_USER</code> also becomes the default From address.</td></tr>

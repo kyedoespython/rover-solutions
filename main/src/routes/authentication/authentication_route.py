@@ -14,12 +14,13 @@ from main.src.services.user_services import (
 # Auth code only lives for 10 minutes before expiry
 AUTH_CODE_TTL = timedelta(minutes=10)
 
-# From address for auth-code emails. For Resend this must be on a verified
-# domain. For SMTP it should be the verified sender (defaults to SMTP_USER).
+# From address for auth-code emails. Defaults to this deployment's verified
+# Resend sender so a deploy works without extra config; override with
+# AUTH_EMAIL_FROM (or SMTP_USER when using a relay).
 AUTH_EMAIL_FROM = (
     os.environ.get("AUTH_EMAIL_FROM")
     or os.environ.get("SMTP_USER")
-    or "onboarding@resend.dev"
+    or "Festre <no-reply@rover-solutions.com>"
 )
 
 # A brand-new signup may request its first code without logging in, but only
