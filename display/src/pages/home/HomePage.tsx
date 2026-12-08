@@ -6,36 +6,39 @@ import { VoicePanel } from "../../components/voice/VoicePanel";
 
 export default function HomePage() {
   return (
-    <div className="flex min-h-screen flex-col bg-black font-cambria leading-normal">
+    <div className="flex min-h-viewport flex-col bg-black font-cambria leading-normal">
       <HomeNavigation />
 
-      {/* Hero: headline and signup call-to-action. */}
-      <main className="flex min-h-screen flex-1 items-start justify-center px-12 pb-12 pt-[100px] text-center">
-        <section className="w-full max-w-[780px] mt-22">
-          <h1 className="text-white text-[56px] font-semibold leading-[1.05] tracking-[-0.02em]">
+      {/* Hero: headline and voice panel. */}
+      <main className="flex flex-1 items-start justify-center px-4 pb-12 pt-16 text-center sm:px-8 lg:px-12 lg:pt-[100px]">
+        <section className="mt-6 w-full max-w-[1200px] sm:mt-12 lg:mt-22">
+          <h1 className="mx-auto max-w-[780px] text-[32px] font-semibold leading-[1.08] tracking-[-0.02em] text-white sm:text-[44px] lg:text-[56px]">
             The future of data analysis inside a single platform
           </h1>
 
-          {/* White content box with a white side navigation. */}
-          <div className="mt-20 flex w-full justify-center">
-            <div className="flex h-[750px] w-[1200px] shrink-0 overflow-hidden rounded-[6px] bg-white text-black">
-              {/* Side navigation: logo at the top, then "Festre Voice". */}
-              <nav className="flex w-60 shrink-0 flex-col bg-white p-4 text-left">
-                <div className="flex items-center gap-2 px-2 py-3">
+          {/* White content box: stacked on phones, side-by-side from desktop. */}
+          <div className="mt-10 flex w-full justify-center sm:mt-16 lg:mt-20">
+            <div className="flex w-full max-w-[1200px] flex-col overflow-hidden rounded-[6px] bg-white text-black lg:h-[750px] lg:flex-row">
+              {/* Navigation: a compact top bar on phones, a sidebar on desktop. */}
+              <nav className="flex shrink-0 items-center justify-between gap-3 border-b border-black/10 bg-white px-3 py-2 text-left lg:w-60 lg:flex-col lg:items-stretch lg:justify-start lg:gap-0 lg:border-b-0 lg:p-4">
+                <div className="flex items-center gap-2 lg:px-2 lg:py-3">
                   <img className="h-6 w-6" src={logo} alt="" />
-                  <span className="text-[15px] font-semibold text-black">Festre</span>
+                  <span className="text-[15px] font-semibold text-black">
+                    Festre
+                  </span>
                 </div>
 
                 <Link
                   to="/"
-                  className="mt-4 px-3 py-2 text-sm font-semibold text-black no-underline"
+                  aria-current="page"
+                  className="whitespace-nowrap px-3 py-2 text-sm font-semibold text-black no-underline lg:mt-4"
                 >
                   Festre Voice
                 </Link>
               </nav>
 
               {/* Inner content box, filling the remaining space. */}
-              <div className="m-3 flex-1 overflow-hidden rounded-[6px] border border-black/30 bg-white">
+              <div className="m-2 min-h-0 flex-1 overflow-hidden rounded-[6px] border border-black/30 bg-white sm:m-3">
                 <VoicePanel />
               </div>
             </div>

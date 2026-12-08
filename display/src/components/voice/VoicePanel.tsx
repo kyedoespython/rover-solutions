@@ -487,7 +487,7 @@ export function VoicePanel() {
   const saved = savedRecordingId !== null;
 
   return (
-    <div className="flex h-full flex-col gap-4 p-6 text-left">
+    <div className="flex h-full min-h-[420px] flex-col gap-4 p-4 text-left sm:p-6">
       {user && (
         <div className="flex flex-wrap items-baseline justify-end gap-2">
           <span className="text-xs text-gray-500">

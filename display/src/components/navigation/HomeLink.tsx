@@ -10,7 +10,7 @@ export function HomeLink({ tone = "dark" }: HomeLinkProps) {
   return (
     <Link
       to="/"
-      className={`fixed left-6 top-4 text-[15px] font-semibold no-underline ${
+      className={`fixed left-[max(1rem,env(safe-area-inset-left))] top-[max(1rem,env(safe-area-inset-top))] text-[15px] font-semibold no-underline sm:left-6 ${
         tone === "light" ? "text-white" : "text-black"
       }`}
     >

@@ -16,9 +16,21 @@
     min-height: 100%;
   }
 
+  /* Stop mobile browsers inflating text when the device is rotated. */
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
   /* Global page colours and font. */
   body {
     @apply bg-white font-sans leading-normal text-black;
+    /* Clip sideways overflow (rather than scrolling) so sticky headers and the
+       fixed overlays keep working; `hidden` is the fallback for old browsers. */
+    overflow-x: hidden;
+    overflow-x: clip;
+    /* Remove the grey highlight mobile browsers paint over tapped elements. */
+    -webkit-tap-highlight-color: transparent;
   }
 
   /* Links inherit their surrounding colour instead of the browser blue. */
@@ -37,5 +49,36 @@
   select,
   textarea {
     font: inherit;
+  }
+
+  /* Respond on the first tap instead of waiting to see if it is a double-tap. */
+  button,
+  a,
+  input,
+  select,
+  textarea,
+  label {
+    touch-action: manipulation;
+  }
+
+  /* iOS zooms the whole page when a focused field is smaller than 16px. */
+  @media (max-width: 640px) {
+    input,
+    select,
+    textarea {
+      font-size: 16px;
+    }
+  }
+}
+
+/* Full-height layout that follows the mobile browser's dynamic toolbars.
+   The classic `vh` value is the fallback; `dvh` overrides it where supported. */
+@utility min-h-viewport {
+  min-height: 100vh;
+}
+
+@supports (min-height: 100dvh) {
+  .min-h-viewport {
+    min-height: 100dvh;
   }
 }

@@ -14,7 +14,7 @@ export function FlashMessages({ messages }: FlashMessagesProps) {
   return (
     // aria-live makes screen readers announce new messages as they appear.
     <div
-      className="fixed left-1/2 top-4 z-[1000] w-full max-w-[480px] -translate-x-1/2 px-4"
+      className="fixed left-1/2 top-[max(1rem,env(safe-area-inset-top))] z-[1000] w-full max-w-[480px] -translate-x-1/2 px-4"
       aria-live="polite"
     >
       {messages.map((item) => (

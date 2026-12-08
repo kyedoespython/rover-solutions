@@ -106,10 +106,10 @@ export default function AuthPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-black font-sans leading-normal text-white">
+    <div className="flex min-h-viewport flex-col bg-black font-sans leading-normal text-white">
       <AuthNavigation />
 
-      <main className="m-auto w-full max-w-[420px] px-10 py-14 text-center">
+      <main className="m-auto w-full max-w-[420px] px-6 py-12 text-center sm:px-10 sm:py-14">
         {/* Three states: still loading, signed in (profile + logout), or signed out (code forms). */}
         {loading ? (
           <p className="text-white/60">Loading your account…</p>

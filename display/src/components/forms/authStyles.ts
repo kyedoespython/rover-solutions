@@ -11,7 +11,7 @@ export const buttonClass =
 
 // Large serif heading that echoes the home page hero.
 export const headingClass =
-  "font-cambria text-[40px] font-semibold tracking-[-0.02em] text-white";
+  "font-cambria text-[32px] font-semibold tracking-[-0.02em] text-white sm:text-[40px]";
 
 // Muted secondary text used under headings.
 export const subtitleClass = "mt-3 text-[15px] text-white/60";

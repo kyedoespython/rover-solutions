@@ -56,10 +56,10 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-black font-sans leading-normal text-white">
+    <div className="flex min-h-viewport flex-col bg-black font-sans leading-normal text-white">
       <HomeLink tone="light" />
 
-      <main className="m-auto w-full max-w-[420px] px-10 py-14 text-center">
+      <main className="m-auto w-full max-w-[420px] px-6 py-12 text-center sm:px-10 sm:py-14">
         <h1 className={headingClass}>Log in</h1>
         <p className="mt-3 text-[15px] text-white/60">Welcome back.</p>
 

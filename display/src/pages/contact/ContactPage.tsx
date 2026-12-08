@@ -55,11 +55,11 @@ export default function ContactPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-black font-sans leading-normal text-white">
+    <div className="flex min-h-viewport flex-col bg-black font-sans leading-normal text-white">
       <HomeLink tone="light" />
 
-      <div className="flex flex-1 flex-col items-center justify-center p-12">
-        <h2 className="mb-6 text-center text-[40px] font-extrabold tracking-[-0.02em]">
+      <div className="flex flex-1 flex-col items-center justify-center px-6 py-12 sm:p-12">
+        <h2 className="mb-6 text-center text-[32px] font-extrabold tracking-[-0.02em] sm:text-[40px]">
           Contact us
         </h2>
         <form className="flex w-full max-w-[560px] flex-col gap-5" onSubmit={handleSubmit}>
