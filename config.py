@@ -38,7 +38,9 @@ class Config:
     PERMANENT_SESSION_LIFETIME = timedelta(days=7)
 
     # Flask-WTF: CSRF tokens expire after a bounded window instead of never.
-    WTF_CSRF_TIME_LIMIT = timedelta(hours=2)
+    # Flask-WTF expects this in SECONDS (it is handed straight to itsdangerous),
+    # not a timedelta - a timedelta raises a TypeError during validation.
+    WTF_CSRF_TIME_LIMIT = 60 * 60 * 2
 
     # Flask-Login "remember me" sessions last 7 days.
     REMEMBER_COOKIE_DURATION = timedelta(days=7)

@@ -117,6 +117,15 @@ def _register_error_handlers(app: Flask) -> None:
             ok=False, errors=["Your session expired. Please refresh and try again."]
         ), 400
 
+    @app.errorhandler(500)
+    def internal_error(error):
+        # The frontend always expects JSON; never answer an API failure with an
+        # HTML error page (it would surface as "unexpected response").
+        return (
+            jsonify(ok=False, errors=["Something went wrong. Please try again."]),
+            500,
+        )
+
 
 def _register_blueprints(app: Flask) -> None:
     # JSON API first, then the single-page application catch-all.
