@@ -22,7 +22,6 @@ src/
     ├── home/        # /
     ├── login/       # /login
     ├── not-found/   # 404 fallback
-    ├── payment/     # /payment
     └── signup/      # /signup
 ```
 

@@ -90,11 +90,6 @@ The platform foundation — accounts, authentication, contact, and the React app
     <td>✅ Live</td>
   </tr>
   <tr>
-    <td><strong>Plans</strong></td>
-    <td>Free and Gold plan presentation with a 30-day trial path.</td>
-    <td>✅ UI live · payment pending</td>
-  </tr>
-  <tr>
     <td><strong>Contact</strong></td>
     <td>A built-in contact form that stores enquiries for the team.</td>
     <td>✅ Live</td>
@@ -242,7 +237,6 @@ Voice ──▶ Whisper (speech-to-text) ──▶ Analysis agent ──▶ Pyth
   <tr><td><code>/signup</code></td><td>Create a new account</td></tr>
   <tr><td><code>/auth</code></td><td>Account page, verification codes, and logout</td></tr>
   <tr><td><code>/contact</code></td><td>Contact form</td></tr>
-  <tr><td><code>/payment</code></td><td>Plan selection and checkout placeholder</td></tr>
 </table>
 
 ## Getting started
@@ -340,7 +334,7 @@ rover-solutions/
 │       ├── components/      Navigation, feedback, and shared UI
 │       ├── contexts/        Auth and flash-message providers
 │       ├── lib/             Typed API client
-│       └── pages/           Home, login, signup, auth, contact, payment
+│       └── pages/           Home, login, signup, auth, contact
 ├── main/
 │   ├── __init__.py          Flask app factory and blueprint registration
 │   ├── extensions.py        Login, sessions, CSRF, rate limits, Supabase
