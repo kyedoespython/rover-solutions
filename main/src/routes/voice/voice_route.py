@@ -70,7 +70,9 @@ def _groq_client():
     except ImportError:
         return None
 
-    api_key = os.environ.get("GROQ_API_KEY")
+    api_key = os.environ.get("GROQ_API_KEY_WHISPER") or os.environ.get(
+        "GROQ_API_KEY"
+    )
     if not api_key:
         return None
     return groq.Groq(api_key=api_key)
@@ -330,7 +332,9 @@ def transcribe_audio():
 
     client = _groq_client()
     if client is None:
-        current_app.logger.error("GROQ_API_KEY is not set; cannot transcribe.")
+        current_app.logger.error(
+            "GROQ_API_KEY_WHISPER is not set; cannot transcribe."
+        )
         return (
             jsonify(ok=False, errors=["Transcription is not configured."]),
             500,

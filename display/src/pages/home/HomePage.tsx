@@ -1,12 +1,13 @@
 import { useState } from "react";
 
 import logo from "../../assets/icons/festre_logo_black_white.svg";
+import { BotPanel } from "../../components/bot/BotPanel";
 import { HomeNavigation } from "../../components/navigation/HomeNavigation";
 import { TranscribePanel } from "../../components/voice/TranscribePanel";
 import { VoicePanel } from "../../components/voice/VoicePanel";
 
 // The white content box shows one section at a time.
-type HomeSection = "voice" | "transcribe";
+type HomeSection = "voice" | "transcribe" | "bot";
 
 function sectionClass(active: boolean): string {
   return [
@@ -42,7 +43,7 @@ export default function HomePage() {
                 </div>
 
                 {/* Section switcher: compact row on phones, stacked on desktop. */}
-                <div className="flex items-center gap-1 lg:mt-4 lg:flex-col lg:items-stretch">
+                <div className="flex flex-wrap items-center gap-1 lg:mt-4 lg:flex-col lg:items-stretch">
                   <button
                     type="button"
                     aria-current={section === "voice" ? "page" : undefined}
@@ -59,12 +60,26 @@ export default function HomePage() {
                   >
                     Transcribe
                   </button>
+                  <button
+                    type="button"
+                    aria-current={section === "bot" ? "page" : undefined}
+                    onClick={() => setSection("bot")}
+                    className={sectionClass(section === "bot")}
+                  >
+                    Festre Bot
+                  </button>
                 </div>
               </nav>
 
               {/* Inner content box, filling the remaining space. */}
               <div className="m-2 min-h-0 flex-1 overflow-hidden rounded-[6px] border border-black/30 bg-white sm:m-3">
-                {section === "voice" ? <VoicePanel /> : <TranscribePanel />}
+                {section === "voice" ? (
+                  <VoicePanel />
+                ) : section === "transcribe" ? (
+                  <TranscribePanel />
+                ) : (
+                  <BotPanel />
+                )}
               </div>
             </div>
           </div>

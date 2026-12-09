@@ -26,6 +26,7 @@ from .extensions import (
 from .src.routes import (
     api_bp,
     auth_bp,
+    bot_bp,
     contact_bp,
     frontend_bp,
     login_bp,
@@ -57,7 +58,7 @@ _SECURITY_HEADERS = {
     ),
 }
 
-_API_BLUEPRINTS = (api_bp, signup_bp, login_bp, auth_bp, contact_bp, voice_bp)
+_API_BLUEPRINTS = (api_bp, signup_bp, login_bp, auth_bp, contact_bp, voice_bp, bot_bp)
 
 
 def _redis_hint() -> str:

@@ -27,6 +27,12 @@ export type ApiResponse = {
   // When an auth code was sent: its exact expiry (ISO 8601) and lifetime.
   auth_code_expires_at?: string;
   auth_code_expires_in?: number;
+  // Festre Bot results.
+  reply?: string;
+  file_path?: string;
+  file_name?: string;
+  file_type?: string;
+  size_mb?: number;
 };
 
 // Cached CSRF token; null means "not fetched yet" (or the session expired).

@@ -264,6 +264,32 @@ The `Festre Voice` table needs the service-role grant
 and the `Festre Audio Files` bucket must stay **private** for signed URLs to be
 the only way in.
 
+## Festre Bot
+
+The **Festre Bot** item in the sidebar opens a chat assistant for coding and
+data questions, backed by Groq chat completions.
+
+- **Model:** `BOT_MODEL` (default `openai/gpt-oss-120b`, the strongest coding
+  model available to the current Groq key). If the configured model is
+  unavailable the route retries with `BOT_FALLBACK_MODEL`.
+- **Key:** the bot uses `GROQ_API_KEY_LLAMA`; Whisper uses
+  `GROQ_API_KEY_WHISPER`.
+- **Files:** CSV, Excel (`.xlsx`/`.xls`), SQL, SQLite (`.sqlite`/`.sqlite3`/`.db`)
+  and Parquet, up to 5 MB. Uploads go to the private `Festre Bot Files` bucket
+  under `<user_id>/`.
+- **Context:** the selected file is parsed into a short preview (headers + sample
+  rows, SQL text, SQLite schema/sample rows, spreadsheet/Parquet rows) and sent
+  with the prompt. The full dataset is never sent.
+- **Limits:** 20 uploads/chats per minute; messages up to 4000 characters.
+
+| Endpoint | Method | Notes |
+|---|---|---|
+| `/api/bot/upload` | POST | Signed in · CSV/Excel/SQL/SQLite/Parquet · 5 MB |
+| `/api/bot/chat` | POST | Signed in · message + history + optional `file_path` |
+
+The `Festre Bot Files` bucket allows `text/csv`, XLSX, XLS,
+`application/x-sqlite3`, `application/x-sql` and Parquet MIME types.
+
 ## Getting started
 
 ### Prerequisites
@@ -349,7 +375,10 @@ npm run build
     <tr><td><code>SMTP_PORT</code></td><td>SMTP port; defaults to <code>587</code> (STARTTLS).</td></tr>
     <tr><td><code>SMTP_USER</code> / <code>SMTP_PASSWORD</code></td><td>SMTP login. <code>SMTP_USER</code> also becomes the default From address.</td></tr>
     <tr><td><code>SMTP_USE_TLS</code></td><td>Use STARTTLS; defaults to <code>true</code>.</td></tr>
-    <tr><td><code>GROQ_API_KEY</code></td><td>Groq key used by Whisper transcription.</td></tr>
+    <tr><td><code>GROQ_API_KEY_WHISPER</code></td><td>Groq key used by Whisper transcription.</td></tr>
+    <tr><td><code>GROQ_API_KEY_LLAMA</code></td><td>Groq key used by Festre Bot chat completions.</td></tr>
+    <tr><td><code>BOT_MODEL</code></td><td>Optional Groq chat model for Festre Bot; defaults to <code>openai/gpt-oss-120b</code>.</td></tr>
+    <tr><td><code>BOT_FALLBACK_MODEL</code></td><td>Fallback model used when <code>BOT_MODEL</code> is unavailable.</td></tr>
     <tr><td><code>WHISPER_LANGUAGE</code></td><td>Optional transcription language; defaults to <code>en</code>.</td></tr>
     <tr><td><code>VOICE_STORAGE_QUOTA_MB</code></td><td>Free voice storage per account, in MB; defaults to <code>50</code>.</td></tr>
     <tr><td><code>VOICE_SIGNED_URL_TTL_SECONDS</code></td><td>Lifetime of voice playback links, in seconds; defaults to <code>3600</code>.</td></tr>
@@ -454,6 +483,8 @@ Render runs this project as a **Docker** service — select **Docker** as the ru
 | `SMTP_PORT` | SMTP port, default `587`. |
 | `SMTP_USER` / `SMTP_PASSWORD` | SMTP credentials; `SMTP_USER` is the default From address. |
 | `SMTP_USE_TLS` | STARTTLS toggle, default `true`. |
+| `GROQ_API_KEY_WHISPER` | Groq key used by Whisper transcription. |
+| `GROQ_API_KEY_LLAMA` | Groq key used by Festre Bot. |
 | `TRUSTED_HOSTS` | Your public hostname(s), including the `*.onrender.com` host, e.g. `festre.onrender.com,www.festre.com`. Leave unset to skip Host-header checks. |
 | `APP_ENV` | `production` (already the image default). |
 
