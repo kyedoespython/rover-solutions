@@ -5,6 +5,7 @@ from flask import current_app, jsonify, request, session
 from flask_login import current_user, logout_user
 from main.extensions import get_supabase_client, limiter
 from main.src.routes import auth_bp
+from main.src.services.email_templates import auth_code_email
 from main.src.services.user_services import (
     clear_user_ip,
     get_user_by_email,
@@ -52,17 +53,8 @@ def _parse_timestamp(value):
 
 def _auth_email_parts(email, code):
     """Build the subject plus text/HTML bodies for an auth-code email."""
-    subject = "Your Festre auth code"
-    text = (
-        f"Your Festre auth code is {code}.\n\n"
-        "It expires in 10 minutes. If you did not request it, ignore this email."
-    )
-    html = (
-        f"<p>Your Festre auth code is <strong>{code}</strong>.</p>"
-        "<p>It expires in 10 minutes. If you did not request it, ignore this "
-        "email.</p>"
-    )
-    return subject, text, html
+    minutes = max(1, int(AUTH_CODE_TTL.total_seconds() // 60))
+    return auth_code_email(code, minutes)
 
 
 def _send_via_resend(email, code):
