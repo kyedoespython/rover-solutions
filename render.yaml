@@ -33,6 +33,8 @@ services:
         sync: false
       - key: GROQ_API_KEY_LLAMA
         sync: false
+      - key: BOT_MODEL
+        value: llama-3.3-70b-versatile
       - key: TRUSTED_HOSTS
         sync: false
 

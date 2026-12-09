@@ -269,9 +269,10 @@ the only way in.
 The **Festre Bot** item in the sidebar opens a chat assistant for coding and
 data questions, backed by Groq chat completions.
 
-- **Model:** `BOT_MODEL` (default `openai/gpt-oss-120b`, the strongest coding
-  model available to the current Groq key). If the configured model is
-  unavailable the route retries with `BOT_FALLBACK_MODEL`.
+- **Model:** `BOT_MODEL` (default `llama-3.3-70b-versatile`). If Groq does not
+  expose that model for the key, the route automatically falls back to
+  `BOT_FALLBACK_MODEL` (default `openai/gpt-oss-120b`) and remembers the choice
+  for the process lifetime.
 - **Key:** the bot uses `GROQ_API_KEY_LLAMA`; Whisper uses
   `GROQ_API_KEY_WHISPER`.
 - **Files:** CSV, Excel (`.xlsx`/`.xls`), SQL, SQLite (`.sqlite`/`.sqlite3`/`.db`)
@@ -377,7 +378,7 @@ npm run build
     <tr><td><code>SMTP_USE_TLS</code></td><td>Use STARTTLS; defaults to <code>true</code>.</td></tr>
     <tr><td><code>GROQ_API_KEY_WHISPER</code></td><td>Groq key used by Whisper transcription.</td></tr>
     <tr><td><code>GROQ_API_KEY_LLAMA</code></td><td>Groq key used by Festre Bot chat completions.</td></tr>
-    <tr><td><code>BOT_MODEL</code></td><td>Optional Groq chat model for Festre Bot; defaults to <code>openai/gpt-oss-120b</code>.</td></tr>
+    <tr><td><code>BOT_MODEL</code></td><td>Optional Groq chat model for Festre Bot; defaults to <code>llama-3.3-70b-versatile</code>.</td></tr>
     <tr><td><code>BOT_FALLBACK_MODEL</code></td><td>Fallback model used when <code>BOT_MODEL</code> is unavailable.</td></tr>
     <tr><td><code>WHISPER_LANGUAGE</code></td><td>Optional transcription language; defaults to <code>en</code>.</td></tr>
     <tr><td><code>VOICE_STORAGE_QUOTA_MB</code></td><td>Free voice storage per account, in MB; defaults to <code>50</code>.</td></tr>

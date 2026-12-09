@@ -21,12 +21,14 @@ from main.src.routes import bot_bp
 
 BOT_BUCKET = "Festre Bot Files"
 BOT_MAX_UPLOAD_MB = 5
-# Groq's current catalog does not expose a Llama chat model to this key, so the
-# default is the strongest available coding model. Override with BOT_MODEL.
-BOT_MODEL = os.environ.get("BOT_MODEL", "openai/gpt-oss-120b")
+# Preferred model for the Llama key. If Groq does not expose it for the current
+# key, the route falls back to BOT_FALLBACK_MODEL and remembers the choice.
+BOT_MODEL = os.environ.get("BOT_MODEL", "llama-3.3-70b-versatile")
 BOT_FALLBACK_MODEL = os.environ.get(
     "BOT_FALLBACK_MODEL", "openai/gpt-oss-120b"
 )
+# Resolved at runtime after the first model-not-found response.
+_active_model = BOT_MODEL
 BOT_HISTORY_LIMIT = 10
 BOT_MESSAGE_MAX_LENGTH = 4000
 BOT_PREVIEW_MAX_CHARS = 6000
@@ -235,6 +237,38 @@ def _file_context(filename: str, data: bytes) -> str:
     return _truncate(header + "\n\n" + preview)
 
 
+def _create_completion(client, messages):
+    """Run a completion with the preferred model, falling back once if needed."""
+    global _active_model
+
+    try:
+        completion = client.chat.completions.create(
+            model=_active_model,
+            messages=messages,
+            temperature=0.3,
+            max_tokens=BOT_MAX_TOKENS,
+        )
+        return completion, _active_model
+    except Exception as exc:
+        unavailable = "does not exist" in str(exc) or "model_not_found" in str(exc)
+        if not unavailable or _active_model == BOT_FALLBACK_MODEL:
+            raise
+
+        current_app.logger.warning(
+            "Bot model %s is unavailable; using %s instead.",
+            _active_model,
+            BOT_FALLBACK_MODEL,
+        )
+        _active_model = BOT_FALLBACK_MODEL
+        completion = client.chat.completions.create(
+            model=_active_model,
+            messages=messages,
+            temperature=0.3,
+            max_tokens=BOT_MAX_TOKENS,
+        )
+        return completion, _active_model
+
+
 @bot_bp.post("/bot/upload")
 @limiter.limit("20 per minute", methods=["POST"])
 def upload_bot_file():
@@ -381,50 +415,17 @@ def bot_chat():
 
     messages.append({"role": "user", "content": message})
 
-    used_model = BOT_MODEL
     try:
-        completion = client.chat.completions.create(
-            model=BOT_MODEL,
-            messages=messages,
-            temperature=0.3,
-            max_tokens=BOT_MAX_TOKENS,
-        )
+        completion, used_model = _create_completion(client, messages)
     except Exception as exc:
-        unavailable = "does not exist" in str(exc) or "model_not_found" in str(exc)
-        if unavailable and BOT_MODEL != BOT_FALLBACK_MODEL:
-            current_app.logger.warning(
-                "Bot model %s is unavailable; falling back to %s.",
-                BOT_MODEL,
-                BOT_FALLBACK_MODEL,
-            )
-            try:
-                used_model = BOT_FALLBACK_MODEL
-                completion = client.chat.completions.create(
-                    model=BOT_FALLBACK_MODEL,
-                    messages=messages,
-                    temperature=0.3,
-                    max_tokens=BOT_MAX_TOKENS,
-                )
-            except Exception as retry_exc:
-                current_app.logger.error(
-                    "Groq chat completion failed: %s", retry_exc
-                )
-                return (
-                    jsonify(
-                        ok=False,
-                        errors=["Festre Bot could not answer. Please try again."],
-                    ),
-                    502,
-                )
-        else:
-            current_app.logger.error("Groq chat completion failed: %s", exc)
-            return (
-                jsonify(
-                    ok=False,
-                    errors=["Festre Bot could not answer. Please try again."],
-                ),
-                502,
-            )
+        current_app.logger.error("Groq chat completion failed: %s", exc)
+        return (
+            jsonify(
+                ok=False,
+                errors=["Festre Bot could not answer. Please try again."],
+            ),
+            502,
+        )
 
     reply = completion.choices[0].message.content or ""
     return jsonify(ok=True, reply=reply, model=used_model)
