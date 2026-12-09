@@ -12,8 +12,8 @@ export const HomeNavigation = () => {
 
   return (
     // Linear-style header: logo left, nav links + auth actions grouped on the right.
-    <header className="sticky top-0 z-[100] border-b border-black/20 bg-black/70 pt-[env(safe-area-inset-top)] backdrop-blur-md">
-      <nav className="mx-auto flex min-h-14 max-w-[1200px] items-center justify-between gap-3 px-4 sm:gap-6 sm:px-6">
+    <header className="sticky top-0 z-100 border-b border-black/20 bg-black/70 pt-[env(safe-area-inset-top)] backdrop-blur-md">
+      <nav className="mx-auto flex min-h-14 max-w-300 items-center justify-between gap-3 px-4 sm:gap-6 sm:px-6">
         {/* Logo mark + wordmark together act as the home link. */}
         <Link
           to="/"
