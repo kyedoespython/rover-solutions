@@ -1,18 +1,18 @@
 # Email templates: loads the HTML and plain-text designs from the email_designs
 # folder and renders them with the values each message needs.
 #
-# The designs live as plain files (not Python strings) so the HTML is easy to
-# preview and edit in an editor. They are rendered with string.Template, using
-# $code, $minutes, $subject and $new_email placeholders. The HTML deliberately
-# uses tables and inline styles because email clients strip <style> blocks and
-# do not support flex/grid.
+# The designs live inside display/src/email_designs (alongside the React
+# preview components) so the email assets stay in one place. They are rendered
+# with string.Template, using $code, $minutes, $subject and $new_email
+# placeholders. The HTML deliberately uses tables and inline styles because
+# email clients strip <style> blocks and do not support flex/grid.
 from pathlib import Path
 from string import Template
 
 from config import basedir
 
-# Folder holding every custom email design (HTML + matching plain text).
-_EMAIL_DESIGNS_DIR = Path(basedir) / "email_designs"
+# Folder holding every custom email design (React previews + HTML/text templates).
+_EMAIL_DESIGNS_DIR = Path(basedir) / "display" / "src" / "email_designs"
 
 
 # Read one design file from the email_designs folder.
