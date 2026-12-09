@@ -1,7 +1,7 @@
 # Run the Flask API and the Vite dev server together.
 #
 # Usage:
-#     python scripts/dev.py
+#     python dev.py
 #
 # Both servers share this console. Press Ctrl+C to stop both.
 
@@ -13,7 +13,7 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent
 FRONTEND_DIR = ROOT / "display"
 
 

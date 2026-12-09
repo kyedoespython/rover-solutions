@@ -518,7 +518,7 @@ rover-solutions/
 │       ├── models/          Account model
 │       ├── services/        Account and external-service logic
 │       └── routes/          JSON API blueprints and SPA serving
-├── scripts/dev.py           Runs Flask and Vite together
+├── dev.py                   Runs Flask and Vite together
 ├── config.py                Environment-based configuration
 ├── Dockerfile               Multi-stage frontend + backend image
 ├── docker-compose.yml       App and Redis services

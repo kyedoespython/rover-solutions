@@ -27,7 +27,7 @@ dev:
 	flask --app main run --host=127.0.0.1 --port=5000 --debug
 
 start:
-	python scripts/dev.py
+	python dev.py
 
 test:
 	python -m pytest tests/ -v
