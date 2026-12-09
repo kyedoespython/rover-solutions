@@ -58,6 +58,7 @@ COMPRESSED_SAMPLE_RATE = "16000"
 MB = 1024 * 1024
 
 DESCRIPTION_MAX_LENGTH = 500
+NAME_MAX_LENGTH = 120
 
 
 def _groq_client():
@@ -469,6 +470,7 @@ def upload_audio():
         )
 
     path = f"{user_id}/{uuid.uuid4().hex}{stored_extension}"
+    name = (request.form.get("name") or "").strip()[:NAME_MAX_LENGTH]
     description = (request.form.get("description") or "").strip()[
         :DESCRIPTION_MAX_LENGTH
     ]
@@ -490,7 +492,9 @@ def upload_audio():
         "voice_id": str(uuid.uuid4()),
         "user_id": user_id,
         "voice_file_path": path,
+        # The author is always the signed-in account, never client-supplied.
         "voice_author": getattr(current_user, "username", None),
+        "voice_title": name or None,
         "voice_description": description or None,
         "voice_recording_length_seconds": _probe_duration_seconds(
             stored, stored_extension
@@ -499,7 +503,19 @@ def upload_audio():
     }
 
     try:
-        inserted = client.table(VOICE_TABLE).insert(row).execute().data or []
+        try:
+            inserted = client.table(VOICE_TABLE).insert(row).execute().data or []
+        except Exception as exc:
+            # Older projects without the voice_title column still accept
+            # uploads; naming resumes once the column is visible to PostgREST.
+            if "voice_title" not in str(exc):
+                raise
+            current_app.logger.warning(
+                "voice_title column is not available yet; storing the "
+                "recording without a title."
+            )
+            row.pop("voice_title", None)
+            inserted = client.table(VOICE_TABLE).insert(row).execute().data or []
     except Exception as exc:
         current_app.logger.error("Failed to record the upload: %s", exc)
         # Do not leave an orphaned object behind when the row cannot be stored.
@@ -610,6 +626,59 @@ def recording_url(recording_id):
         ok=True,
         audio_url=url,
         signed_url_expires_in=VOICE_SIGNED_URL_TTL_SECONDS,
+    )
+
+
+@voice_bp.route("/voice/recordings/<recording_id>", methods=["PATCH"])
+def update_recording(recording_id):
+    """Rename one of the signed-in user's recordings or change its description."""
+    denied = _require_login()
+    if denied:
+        return denied
+
+    if not _is_uuid(recording_id):
+        return jsonify(ok=False, errors=["Recording not found."]), 404
+
+    client = get_supabase_client()
+    if client is None:
+        return jsonify(ok=False, errors=["Unable to update the recording."]), 500
+
+    name = (request.form.get("name") or "").strip()[:NAME_MAX_LENGTH]
+    description = (request.form.get("description") or "").strip()[
+        :DESCRIPTION_MAX_LENGTH
+    ]
+
+    try:
+        updated = (
+            client.table(VOICE_TABLE)
+            .update(
+                {
+                    "voice_title": name or None,
+                    "voice_description": description or None,
+                }
+            )
+            .eq("voice_id", recording_id)
+            .eq("user_id", current_user.get_id())
+            .execute()
+            .data
+            or []
+        )
+    except Exception as exc:
+        current_app.logger.error("Failed to update the recording: %s", exc)
+        return (
+            jsonify(ok=False, errors=["Unable to update the recording."]),
+            500,
+        )
+
+    if not updated:
+        return jsonify(ok=False, errors=["Recording not found."]), 404
+
+    row = updated[0]
+    return jsonify(
+        ok=True,
+        message="Recording details saved.",
+        voice_title=row.get("voice_title"),
+        voice_description=row.get("voice_description"),
     )
 
 

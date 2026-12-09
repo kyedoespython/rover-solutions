@@ -206,6 +206,55 @@ export async function deleteJson(path: string): Promise<ApiResponse | null> {
   return result.data;
 }
 
+async function sendPatch(
+  path: string,
+  values: Record<string, string>,
+  token: string,
+): Promise<{ status: number; data: ApiResponse | null }> {
+  const body = new URLSearchParams();
+  Object.entries(values).forEach(([key, value]) => {
+    body.append(key, value);
+  });
+
+  const response = await fetch(path, {
+    method: "PATCH",
+    credentials: "same-origin",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-CSRFToken": token,
+    },
+    body,
+  });
+
+  const data = (await response.json().catch(() => null)) as ApiResponse | null;
+  return { status: response.status, data };
+}
+
+// PATCH a JSON endpoint with the CSRF token, retrying once if it expired.
+export async function patchForm(
+  path: string,
+  values: Record<string, string>,
+): Promise<ApiResponse> {
+  let token = await getCsrfToken();
+  let result = await sendPatch(path, values, token);
+
+  if (isCsrfFailure(result.status, result.data)) {
+    csrfToken = null;
+    token = await getCsrfToken();
+    result = await sendPatch(path, values, token);
+  }
+
+  if (!result.data) {
+    return {
+      ok: false,
+      errors: ["The server returned an unexpected response. Please try again."],
+    };
+  }
+
+  return result.data;
+}
+
 export async function fetchSession(): Promise<SessionResponse> {
   // Called on load and after login/logout to keep the UI's user in sync.
   const response = await fetch("/api/session", {

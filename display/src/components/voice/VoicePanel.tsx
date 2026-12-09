@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 
 import { useAuth } from "../../contexts/auth";
 import { useFlash } from "../../contexts/flash";
-import { deleteJson, getJson, postFormData } from "../../lib/api";
+import { deleteJson, getJson, patchForm, postFormData } from "../../lib/api";
 import { decodeAudioBlob, encodeWavMono16k } from "./audioUtils";
 import { MicrophoneAccessDialog } from "./MicrophoneAccessDialog";
 import { UPLOAD_FORMATS, fileExtension } from "./uploadFormats";
@@ -35,6 +35,7 @@ type Recording = {
   voice_id: string;
   voice_file_path: string | null;
   voice_author: string | null;
+  voice_title: string | null;
   voice_description: string | null;
   voice_recording_length_seconds: number | null;
   uploaded_at: string | null;
@@ -52,6 +53,11 @@ const primaryButtonClass =
   "rounded-lg border-0 bg-black px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-50";
 const secondaryButtonClass =
   "rounded-lg border border-black px-4 py-2 text-sm font-semibold text-black transition-colors hover:bg-black hover:text-white disabled:cursor-not-allowed disabled:opacity-50";
+const fieldClass =
+  "w-full rounded-lg border border-gray-200 bg-transparent px-3 py-2 text-sm text-black placeholder:text-gray-400 outline-none transition-colors focus:border-gray-400";
+
+const NAME_MAX_LENGTH = 120;
+const DESCRIPTION_MAX_LENGTH = 500;
 
 function formatSeconds(total: number): string {
   const minutes = Math.floor(total / 60);
@@ -92,6 +98,16 @@ export function VoicePanel() {
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [duration, setDuration] = useState(0);
+  // Name/description for the current recording (saved with the upload or
+  // patched afterwards).
+  const [recordingName, setRecordingName] = useState("");
+  const [recordingDescription, setRecordingDescription] = useState("");
+
+  // Inline editing in the saved-recordings list.
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [savingDetails, setSavingDetails] = useState(false);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [transcript, setTranscript] = useState<string | null>(null);
@@ -275,7 +291,13 @@ export function VoicePanel() {
     // Persist immediately so the recording is in the library (and playable
     // later from any device) without an extra Save step.
     if (user) {
-      await uploadAudio(finalized, filename, durationSeconds);
+      await uploadAudio(
+        finalized,
+        filename,
+        durationSeconds,
+        recordingName,
+        recordingDescription,
+      );
     }
   }
 
@@ -356,6 +378,8 @@ export function VoicePanel() {
     file: Blob,
     filename: string,
     durationSeconds?: number,
+    name = "",
+    description = "",
   ) {
     if (!user) {
       pushFlash("Sign in to upload recordings.", "error");
@@ -364,6 +388,8 @@ export function VoicePanel() {
 
     const formData = new FormData();
     formData.append("audio", file, filename);
+    formData.append("name", name);
+    formData.append("description", description);
 
     setUploading(true);
     try {
@@ -382,7 +408,8 @@ export function VoicePanel() {
             voice_id: result.recording_id,
             voice_file_path: result.voice_file_path ?? null,
             voice_author: user.username,
-            voice_description: null,
+            voice_title: name.trim() || null,
+            voice_description: description.trim() || null,
             voice_recording_length_seconds:
               durationSeconds != null
                 ? Math.round(durationSeconds)
@@ -425,11 +452,33 @@ export function VoicePanel() {
     if (!audioBlob) {
       return;
     }
+
+    // The recording is auto-saved on finish, so Save now updates its details.
+    if (savedRecordingId) {
+      setSaving(true);
+      try {
+        await updateRecordingDetails(
+          savedRecordingId,
+          recordingName,
+          recordingDescription,
+        );
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
     setSaving(true);
     try {
       const filename =
         audioBlob.type === "audio/wav" ? "recording.wav" : "recording.mp3";
-      await uploadAudio(audioBlob, filename, duration);
+      await uploadAudio(
+        audioBlob,
+        filename,
+        duration,
+        recordingName,
+        recordingDescription,
+      );
     } finally {
       setSaving(false);
     }
@@ -451,6 +500,59 @@ export function VoicePanel() {
     await uploadAudio(file, file.name);
   }
 
+  // Update a stored recording's name and description.
+  async function updateRecordingDetails(
+    recordingId: string,
+    name: string,
+    description: string,
+  ): Promise<boolean> {
+    setSavingDetails(true);
+    try {
+      const result = await patchForm(
+        `/api/voice/recordings/${recordingId}`,
+        { name, description },
+      );
+
+      if (result.ok) {
+        setRecordings((rows) =>
+          (rows ?? []).map((row) =>
+            row.voice_id === recordingId
+              ? {
+                  ...row,
+                  voice_title: name.trim() || null,
+                  voice_description: description.trim() || null,
+                }
+              : row,
+          ),
+        );
+        pushFlash(result.message ?? "Recording details saved.", "success");
+        return true;
+      }
+
+      const errors = result.errors ?? [
+        result.message ?? "Unable to save the details.",
+      ];
+      errors.forEach((error) => pushFlash(error, "error"));
+    } catch {
+      pushFlash("Unable to save the details. Please try again.", "error");
+    } finally {
+      setSavingDetails(false);
+    }
+    return false;
+  }
+
+  function startEditing(recording: Recording) {
+    setEditingId(recording.voice_id);
+    setEditName(recording.voice_title ?? "");
+    setEditDescription(recording.voice_description ?? "");
+  }
+
+  async function saveEditing(recordingId: string) {
+    if (await updateRecordingDetails(recordingId, editName, editDescription)) {
+      setEditingId(null);
+    }
+  }
+
   async function deleteRecording() {
     if (savedRecordingId) {
       const result = await deleteJson(`/api/voice/recordings/${savedRecordingId}`);
@@ -469,6 +571,9 @@ export function VoicePanel() {
     setAudioBlob(null);
     setDuration(0);
     setTranscript(null);
+    setRecordingName("");
+    setRecordingDescription("");
+    setEditingId(null);
     setStatus("idle");
     pushFlash(savedRecordingId ? "Recording deleted." : "Recording discarded.", "success");
   }
@@ -574,8 +679,8 @@ export function VoicePanel() {
                   className="flex flex-col gap-2 px-3 py-3"
                 >
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <span className="text-sm text-black">
-                      {recording.voice_description || "Voice recording"}
+                    <span className="text-sm font-semibold text-black">
+                      {recording.voice_title || "Untitled recording"}
                     </span>
                     <span className="text-xs text-gray-500">
                       {recording.voice_recording_length_seconds != null
@@ -588,6 +693,12 @@ export function VoicePanel() {
                         : ""}
                     </span>
                   </div>
+
+                  {recording.voice_description && (
+                    <p className="text-xs leading-normal text-gray-500">
+                      {recording.voice_description}
+                    </p>
+                  )}
 
                   {recording.audio_url ? (
                     <audio
@@ -610,15 +721,60 @@ export function VoicePanel() {
                     </p>
                   )}
 
-                  <div>
-                    <button
-                      type="button"
-                      onClick={() => void deleteSavedRecording(recording.voice_id)}
-                      className={secondaryButtonClass}
-                    >
-                      Delete
-                    </button>
-                  </div>
+                  {editingId === recording.voice_id ? (
+                    <div className="flex flex-col gap-2">
+                      <input
+                        className={fieldClass}
+                        type="text"
+                        placeholder="Recording name"
+                        maxLength={NAME_MAX_LENGTH}
+                        value={editName}
+                        onChange={(event) => setEditName(event.target.value)}
+                      />
+                      <textarea
+                        className={`${fieldClass} min-h-[72px] resize-y`}
+                        placeholder="Description (optional)"
+                        maxLength={DESCRIPTION_MAX_LENGTH}
+                        value={editDescription}
+                        onChange={(event) => setEditDescription(event.target.value)}
+                      />
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void saveEditing(recording.voice_id)}
+                          disabled={savingDetails}
+                          className={primaryButtonClass}
+                        >
+                          Save details
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingId(null)}
+                          disabled={savingDetails}
+                          className={secondaryButtonClass}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => startEditing(recording)}
+                        className={secondaryButtonClass}
+                      >
+                        Edit details
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void deleteSavedRecording(recording.voice_id)}
+                        className={secondaryButtonClass}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
@@ -705,6 +861,24 @@ export function VoicePanel() {
 
           <p className="text-xs text-gray-500">Length {formatSeconds(duration)}</p>
 
+          <div className="grid gap-2">
+            <input
+              className={fieldClass}
+              type="text"
+              placeholder="Recording name"
+              maxLength={NAME_MAX_LENGTH}
+              value={recordingName}
+              onChange={(event) => setRecordingName(event.target.value)}
+            />
+            <textarea
+              className={`${fieldClass} min-h-[72px] resize-y`}
+              placeholder="Description (optional)"
+              maxLength={DESCRIPTION_MAX_LENGTH}
+              value={recordingDescription}
+              onChange={(event) => setRecordingDescription(event.target.value)}
+            />
+          </div>
+
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" onClick={togglePlayback} className={secondaryButtonClass}>
               {isPlaying ? "Pause" : "Play"}
@@ -715,11 +889,11 @@ export function VoicePanel() {
             <button
               type="button"
               onClick={() => void saveRecording()}
-              disabled={saving || uploading || saved || !user}
+              disabled={saving || uploading || !user}
               title={user ? undefined : "Sign in to save recordings."}
               className={primaryButtonClass}
             >
-              {saved ? "Saved" : saving || uploading ? "Saving…" : "Save"}
+              {saving || uploading ? "Saving…" : "Save"}
             </button>
             <button
               type="button"
