@@ -289,7 +289,7 @@ data questions, backed by Groq chat completions.
 
 - **Model:** `openai/gpt-oss-120b` (`BOT_MODEL`), available on the current Groq
   plan. Override with `BOT_MODEL` / `BOT_FALLBACK_MODEL` if needed.
-- **Key:** the bot uses `GROQ_API_KEY_LLAMA`; Whisper uses
+- **Key:** the bot uses `GROQ_API_KEY_OSS`; Whisper uses
   `GROQ_API_KEY_WHISPER`.
 - **Files:** CSV, Excel (`.xlsx`/`.xls`), SQL, SQLite (`.sqlite`/`.sqlite3`/`.db`)
   and Parquet, up to 5 MB. Uploads go to the private `Festre Bot Files` bucket
@@ -354,7 +354,7 @@ runs it.** The model never does arithmetic.
 | `/api/pipelines/query` | POST | Signed in · 30/min · SQL + dataset → result columns and rows (max 500) |
 
 **Model:** `openai/gpt-oss-120b` (`PIPELINES_MODEL`), available on the current
-Groq plan, with the same optional `PIPELINES_FALLBACK_MODEL`. **Key:** `GROQ_API_KEY_LLAMA`,
+Groq plan, with the same optional `PIPELINES_FALLBACK_MODEL`. **Key:** `GROQ_API_KEY_OSS`,
 falling back to `GROQ_API_KEY`.
 
 **Frontend:** `display/src/components/pipelines/PipelinesPanel.tsx`, with the
@@ -447,7 +447,7 @@ npm run build
     <tr><td><code>SMTP_USER</code> / <code>SMTP_PASSWORD</code></td><td>SMTP login. <code>SMTP_USER</code> also becomes the default From address.</td></tr>
     <tr><td><code>SMTP_USE_TLS</code></td><td>Use STARTTLS; defaults to <code>true</code>.</td></tr>
     <tr><td><code>GROQ_API_KEY_WHISPER</code></td><td>Groq key used by Whisper transcription.</td></tr>
-    <tr><td><code>GROQ_API_KEY_LLAMA</code></td><td>Groq key used by Festre Bot chat and Pipelines SQL generation (Pipelines also accepts <code>GROQ_API_KEY</code>).</td></tr>
+    <tr><td><code>GROQ_API_KEY_OSS</code></td><td>Groq key used by Festre Bot chat and Pipelines SQL generation (Pipelines also accepts <code>GROQ_API_KEY</code>).</td></tr>
     <tr><td><code>BOT_MODEL</code></td><td>Optional Groq chat model for Festre Bot; defaults to <code>openai/gpt-oss-120b</code>.</td></tr>
     <tr><td><code>BOT_FALLBACK_MODEL</code></td><td>Fallback model used when <code>BOT_MODEL</code> is unavailable.</td></tr>
     <tr><td><code>PIPELINES_MODEL</code></td><td>Optional Groq chat model for Pipelines SQL generation; defaults to <code>openai/gpt-oss-120b</code>.</td></tr>
@@ -557,7 +557,7 @@ Render runs this project as a **Docker** service — select **Docker** as the ru
 | `SMTP_USER` / `SMTP_PASSWORD` | SMTP credentials; `SMTP_USER` is the default From address. |
 | `SMTP_USE_TLS` | STARTTLS toggle, default `true`. |
 | `GROQ_API_KEY_WHISPER` | Groq key used by Whisper transcription. |
-| `GROQ_API_KEY_LLAMA` | Groq key used by Festre Bot. |
+| `GROQ_API_KEY_OSS` | Groq key used by Festre Bot. |
 | `TRUSTED_HOSTS` | Your public hostname(s), including the `*.onrender.com` host, e.g. `festre.onrender.com,www.festre.com`. Leave unset to skip Host-header checks. |
 | `APP_ENV` | `production` (already the image default). |
 

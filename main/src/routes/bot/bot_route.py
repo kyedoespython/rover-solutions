@@ -83,8 +83,10 @@ def _bot_client():
     except ImportError:
         return None
 
-    api_key = os.environ.get("GROQ_API_KEY_LLAMA") or os.environ.get(
-        "GROQ_API_KEY"
+    api_key = (
+        os.environ.get("GROQ_API_KEY_OSS")
+        or os.environ.get("GROQ_API_KEY_LLAMA")
+        or os.environ.get("GROQ_API_KEY")
     )
     if not api_key:
         return None
@@ -366,7 +368,7 @@ def bot_chat():
     client = _bot_client()
     if client is None:
         current_app.logger.error(
-            "GROQ_API_KEY_LLAMA is not set; cannot answer bot messages."
+            "GROQ_API_KEY_OSS is not set; cannot answer bot messages."
         )
         return (
             jsonify(ok=False, errors=["Festre Bot is not configured."]),

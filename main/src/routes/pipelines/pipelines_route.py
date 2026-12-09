@@ -117,8 +117,10 @@ def _pipelines_client():
     except ImportError:
         return None
 
-    api_key = os.environ.get("GROQ_API_KEY_LLAMA") or os.environ.get(
-        "GROQ_API_KEY"
+    api_key = (
+        os.environ.get("GROQ_API_KEY_OSS")
+        or os.environ.get("GROQ_API_KEY_LLAMA")
+        or os.environ.get("GROQ_API_KEY")
     )
     if not api_key:
         return None
