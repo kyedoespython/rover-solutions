@@ -260,7 +260,9 @@ A fully conversational agent that plans its own analyses is under active develop
 
 The voice panel records in the browser or accepts an uploaded file.
 
-- **Accepted upload formats:** `.wav` and `.mp3` (`UPLOAD_FORMATS` in `voice_route.py`, mirrored in `display/src/components/voice/uploadFormats.ts`).
+- **Accepted upload formats:** `.wav` and `.mp3` (`AUDIO_UPLOAD_FORMATS` in
+  `compression_route.py`, mirrored in
+  `display/src/components/voice/uploadFormats.ts`).
 - **Compression:** uploads are re-encoded to mono 16 kHz MP3 at 48 kbps with FFmpeg before they are stored. If FFmpeg is unavailable the original file is stored unchanged.
 - **Transcription:** Groq's `whisper-large-v3-turbo`, using `GROQ_API_KEY_WHISPER`.
 - **Storage:** files go to the private `Festre Audio Files` bucket under `<user_id>/`, and the object path is written to `Festre Voice.voice_file_path` with an `uploaded_at` timestamp.
@@ -276,6 +278,11 @@ The voice panel records in the browser or accepts an uploaded file.
 | `/api/voice/recordings` | GET | Signed in · the account's rows, newest first, with signed URLs |
 | `/api/voice/recordings/<id>/url` | GET | Signed in · a fresh signed URL for one recording |
 | `/api/voice/recordings/<id>` | DELETE | Signed in · deletes the row and stored object |
+| `/api/compression/audio` | POST | Signed in · 10/min · `.wav` / `.mp3` → compressed MP3 download |
+
+The FFmpeg helpers live in
+`main/src/routes/compression/compression_route.py`; the Voice route imports
+them instead of keeping its own copy.
 
 The `Festre Voice` table needs the service-role grant
 (`grant select, insert, update, delete on public."Festre Voice" to service_role;`),

@@ -2,15 +2,13 @@
 #
 # Audio is captured in the browser with the MediaRecorder API or uploaded as a
 # file; this blueprint is the server side of the "Festre Voice" pipeline. It
-# compresses uploads with FFmpeg, stores them in the private "Festre Audio
-# Files" bucket, records the object path in the "Festre Voice" table, and
-# transcribes through Groq's hosted Whisper API. Playback links are signed and
-# short-lived because the bucket is private.
+# asks the shared compression blueprint to re-encode uploads with FFmpeg, then
+# stores them in the private "Festre Audio Files" bucket, records the object
+# path in the "Festre Voice" table, and transcribes through Groq's hosted
+# Whisper API. Playback links are signed and short-lived because the bucket is
+# private.
 
 import os
-import shutil
-import subprocess
-import tempfile
 import uuid
 from datetime import datetime, timezone
 
@@ -21,6 +19,13 @@ from flask_limiter.util import get_remote_address
 from main.extensions import get_supabase_client, limiter
 from main.src.routes import voice_bp
 from main.src.routes.common import file_extension, require_login
+from main.src.routes.compression.compression_route import (
+    AUDIO_MIME_TYPES,
+    AUDIO_UPLOAD_FORMATS,
+    MAX_AUDIO_UPLOAD_MB,
+    compress_audio,
+    probe_audio_duration,
+)
 
 # Groq's hosted Whisper model used for transcription.
 WHISPER_MODEL = "whisper-large-v3-turbo"
@@ -31,18 +36,16 @@ WHISPER_LANGUAGE = os.environ.get("WHISPER_LANGUAGE", "en")
 VOICE_BUCKET = "Festre Audio Files"
 VOICE_TABLE = "Festre Voice"
 
-# Upload formats the voice section accepts. The order is the order shown in the
-# file picker, and the same list drives server-side validation.
-UPLOAD_FORMATS = (".wav", ".mp3")
-
-# The bucket only accepts these content types, so the extension decides the
-# content type we send (audio/mpeg would be rejected).
-UPLOAD_MIME_TYPES = {".wav": "audio/wav", ".mp3": "audio/mp3"}
+# The compression blueprint owns the accepted formats and their MIME types, so
+# the upload picker, server validation and FFmpeg command cannot drift apart.
+UPLOAD_FORMATS = AUDIO_UPLOAD_FORMATS
+UPLOAD_MIME_TYPES = AUDIO_MIME_TYPES
 
 # Free storage allowance per account, in MB.
 VOICE_STORAGE_QUOTA_MB = float(os.environ.get("VOICE_STORAGE_QUOTA_MB", "50"))
-# Largest file we will accept from the browser (matches MAX_CONTENT_LENGTH).
-VOICE_MAX_UPLOAD_MB = 16
+# Largest file we will accept from the browser (shared with the compression
+# route so both callers enforce the same ceiling).
+VOICE_MAX_UPLOAD_MB = MAX_AUDIO_UPLOAD_MB
 # Hard limit configured on the bucket itself.
 BUCKET_FILE_LIMIT_MB = 5
 
@@ -50,11 +53,6 @@ BUCKET_FILE_LIMIT_MB = 5
 VOICE_SIGNED_URL_TTL_SECONDS = int(
     os.environ.get("VOICE_SIGNED_URL_TTL_SECONDS", "3600")
 )
-
-# Compression target: mono 16 kHz speech at 48 kbps, which is roughly a 20x
-# reduction for a CD-quality WAV and still clear for transcription.
-COMPRESSED_BITRATE = "48k"
-COMPRESSED_SAMPLE_RATE = "16000"
 
 MB = 1024 * 1024
 
@@ -101,106 +99,6 @@ def _is_uuid(value) -> bool:
 
 def _mb(value_bytes: int) -> float:
     return round(value_bytes / MB, 2)
-
-
-# Re-encode audio as mono MP3 to shrink what we store.
-# Returns (bytes, extension, content_type, compressed). If FFmpeg is not
-# installed (or fails) the original upload is returned unchanged so the feature
-# keeps working instead of rejecting the file.
-def _compress_audio(data: bytes, extension: str):
-    ffmpeg = shutil.which("ffmpeg")
-    if not ffmpeg:
-        current_app.logger.warning(
-            "FFmpeg is not installed; storing the upload without compression."
-        )
-        return data, extension, UPLOAD_MIME_TYPES[extension], False
-
-    with tempfile.TemporaryDirectory() as tmp_dir:
-        source = os.path.join(tmp_dir, f"input{extension}")
-        target = os.path.join(tmp_dir, "output.mp3")
-
-        with open(source, "wb") as handle:
-            handle.write(data)
-
-        command = [
-            ffmpeg,
-            "-nostdin",
-            "-y",
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-i",
-            source,
-            "-vn",
-            "-ac",
-            "1",
-            "-ar",
-            COMPRESSED_SAMPLE_RATE,
-            "-c:a",
-            "libmp3lame",
-            "-b:a",
-            COMPRESSED_BITRATE,
-            target,
-        ]
-
-        try:
-            subprocess.run(
-                command,
-                check=True,
-                capture_output=True,
-                timeout=60,
-            )
-            with open(target, "rb") as handle:
-                compressed = handle.read()
-        except (subprocess.SubprocessError, OSError) as exc:
-            current_app.logger.error("FFmpeg compression failed: %s", exc)
-            return data, extension, UPLOAD_MIME_TYPES[extension], False
-
-    if not compressed:
-        return data, extension, UPLOAD_MIME_TYPES[extension], False
-
-    return compressed, ".mp3", UPLOAD_MIME_TYPES[".mp3"], True
-
-
-def _probe_duration_seconds(data: bytes, extension: str):
-    # Read the length from the audio itself so the stored value is accurate.
-    ffprobe = shutil.which("ffprobe")
-    if not ffprobe:
-        return None
-
-    with tempfile.TemporaryDirectory() as tmp_dir:
-        path = os.path.join(tmp_dir, f"probe{extension}")
-        with open(path, "wb") as handle:
-            handle.write(data)
-
-        try:
-            result = subprocess.run(
-                [
-                    ffprobe,
-                    "-v",
-                    "error",
-                    "-show_entries",
-                    "format=duration",
-                    "-of",
-                    "default=noprint_wrappers=1:nokey=1",
-                    path,
-                ],
-                check=True,
-                capture_output=True,
-                text=True,
-                timeout=30,
-            )
-        except (subprocess.SubprocessError, OSError) as exc:
-            current_app.logger.warning("Could not read the audio length: %s", exc)
-            return None
-
-    try:
-        seconds = int(round(float(result.stdout.strip())))
-    except (TypeError, ValueError):
-        return None
-
-    # voice_recording_length_seconds is int2 (max 32767).
-    return max(0, min(seconds, 32767))
 
 
 # Sum the sizes of the account's stored audio. Returns None when the bucket
@@ -423,7 +321,7 @@ def upload_audio():
             400,
         )
 
-    stored, stored_extension, content_type, compressed = _compress_audio(
+    stored, stored_extension, content_type, compressed = compress_audio(
         raw, extension
     )
 
@@ -481,7 +379,7 @@ def upload_audio():
         "voice_author": getattr(current_user, "username", None),
         "voice_title": name or None,
         "voice_description": description or None,
-        "voice_recording_length_seconds": _probe_duration_seconds(
+        "voice_recording_length_seconds": probe_audio_duration(
             stored, stored_extension
         ),
         "uploaded_at": datetime.now(timezone.utc).isoformat(),
