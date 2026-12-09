@@ -157,6 +157,7 @@ export function PipelinesPanel() {
   // Monotonic request ids so an older fetch can never overwrite newer data.
   const recordingsRequestRef = useRef(0);
   const chartRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Load the account's recordings once the user is known.
   useEffect(() => {
@@ -579,24 +580,41 @@ export function PipelinesPanel() {
 
         {/* Step 2: dataset upload, Kaggle search, and the dataset's shape. */}
         <div className="flex flex-wrap items-end gap-2">
-          <label className="flex min-w-[220px] flex-1 flex-col gap-1 text-xs font-medium text-gray-600">
-            Dataset (CSV / Excel / JSON)
-            <input
-              type="file"
-              accept={DATASET_EXTENSIONS.join(",")}
-              onChange={(event) => void handleDatasetPick(event)}
-              disabled={readingDataset || Boolean(kaggleImporting)}
-              className="block w-full cursor-pointer rounded-lg border border-gray-200 bg-white p-2 text-xs text-black file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-black file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white disabled:cursor-not-allowed disabled:opacity-50"
-            />
-          </label>
-          <button
-            type="button"
-            onClick={() => setKaggleOpen((open) => !open)}
-            disabled={readingDataset || Boolean(kaggleImporting)}
-            className={secondaryButtonClass}
-          >
-            {kaggleOpen ? "Hide Kaggle" : "Kaggle datasets"}
-          </button>
+          <div className="flex min-w-[220px] flex-1 flex-col gap-1 text-xs font-medium text-gray-600">
+            <label htmlFor="pipelines-dataset">
+              Dataset (CSV / Excel / JSON)
+            </label>
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-white p-2">
+              <button
+                type="button"
+                onClick={() => setKaggleOpen((open) => !open)}
+                disabled={readingDataset || Boolean(kaggleImporting)}
+                className="shrink-0 rounded-md border border-black px-2.5 py-1.5 text-xs font-semibold text-black transition-colors hover:bg-black hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {kaggleOpen ? "Hide Kaggle" : "Kaggle datasets"}
+              </button>
+              <input
+                ref={fileInputRef}
+                id="pipelines-dataset"
+                type="file"
+                accept={DATASET_EXTENSIONS.join(",")}
+                onChange={(event) => void handleDatasetPick(event)}
+                disabled={readingDataset || Boolean(kaggleImporting)}
+                className="sr-only"
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={readingDataset || Boolean(kaggleImporting)}
+                className="shrink-0 rounded-md border-0 bg-black px-3 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Choose file
+              </button>
+              <span className="min-w-0 flex-1 truncate text-xs font-normal text-gray-500">
+                {dataset ? dataset.name : "No file chosen"}
+              </span>
+            </div>
+          </div>
         </div>
 
         {kaggleOpen && (
