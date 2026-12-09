@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 
-import { buttonClass, headingClass } from "../../components/forms/authStyles";
+import { buttonClass, headingClass, inputClass } from "../../components/forms/authStyles";
 import { HomeNavigation } from "../../components/navigation/HomeNavigation";
 import { useAuth } from "../../contexts/auth";
 import { useFlash } from "../../contexts/flash";
@@ -14,6 +14,17 @@ export default function SettingsPage() {
   const { pushFlash } = useFlash();
   const { theme, setTheme } = useTheme();
   const [busy, setBusy] = useState<"code" | "logout" | null>(null);
+
+  // Change-password form state.
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordBusy, setPasswordBusy] = useState(false);
+
+  // Change-email form state (two-step: request a code, then confirm it).
+  const [newEmail, setNewEmail] = useState("");
+  const [emailCode, setEmailCode] = useState("");
+  const [emailBusy, setEmailBusy] = useState<"request" | "confirm" | null>(null);
 
   if (loading) {
     return (
@@ -97,6 +108,94 @@ export default function SettingsPage() {
       pushFlash("Unable to log out. Please try again.", "error");
     } finally {
       setBusy(null);
+    }
+  }
+
+  async function handleChangePassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (newPassword !== confirmPassword) {
+      pushFlash("New passwords do not match.", "error");
+      return;
+    }
+
+    setPasswordBusy(true);
+    try {
+      const result = await postForm("/api/settings/change-password", {
+        current_password: currentPassword,
+        new_password: newPassword,
+      });
+
+      if (result.ok) {
+        pushFlash(result.message ?? "Your password has been updated.", "success");
+        setCurrentPassword("");
+        setNewPassword("");
+        setConfirmPassword("");
+      } else {
+        const errors = result.errors ?? [
+          result.message ?? "Unable to update your password.",
+        ];
+        errors.forEach((error) => pushFlash(error, "error"));
+      }
+    } catch {
+      pushFlash("Unable to update your password. Please try again.", "error");
+    } finally {
+      setPasswordBusy(false);
+    }
+  }
+
+  async function handleRequestEmailChange(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setEmailBusy("request");
+    try {
+      const result = await postForm("/api/settings/request-email-change", {
+        new_email: newEmail,
+      });
+
+      if (result.ok) {
+        pushFlash(
+          result.message ?? "A code has been sent to your new address.",
+          "success",
+        );
+      } else {
+        const errors = result.errors ?? [
+          result.message ?? "Unable to send the code.",
+        ];
+        errors.forEach((error) => pushFlash(error, "error"));
+      }
+    } catch {
+      pushFlash("Unable to send the code. Please try again.", "error");
+    } finally {
+      setEmailBusy(null);
+    }
+  }
+
+  async function handleConfirmEmailChange(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setEmailBusy("confirm");
+    try {
+      const result = await postForm("/api/settings/confirm-email-change", {
+        code: emailCode,
+      });
+
+      if (result.ok) {
+        pushFlash(
+          result.message ?? "Your email address has been updated.",
+          "success",
+        );
+        setNewEmail("");
+        setEmailCode("");
+        // Re-read the session so the new email shows immediately.
+        await refresh();
+      } else {
+        const errors = result.errors ?? [
+          result.message ?? "Unable to confirm the code.",
+        ];
+        errors.forEach((error) => pushFlash(error, "error"));
+      }
+    } catch {
+      pushFlash("Unable to confirm the code. Please try again.", "error");
+    } finally {
+      setEmailBusy(null);
     }
   }
 
@@ -204,6 +303,108 @@ export default function SettingsPage() {
                 </div>
               </>
             )}
+          </div>
+        </section>
+
+        {/* Security: change password. */}
+        <section className="mt-6 overflow-hidden rounded-xl border border-white/20">
+          <h2 className="border-b border-white/20 px-4 py-3 text-[12px] font-semibold uppercase tracking-[0.14em] text-white/50">
+            Security
+          </h2>
+          <form className="px-4 py-4" onSubmit={handleChangePassword}>
+            <p className="text-[14px] leading-normal text-white/60">
+              Choose a new password. Your current password is required to confirm.
+            </p>
+            <div className="mt-4 flex flex-col gap-3">
+              <input
+                className={inputClass}
+                type="password"
+                name="current_password"
+                autoComplete="current-password"
+                placeholder="Current password"
+                value={currentPassword}
+                onChange={(event) => setCurrentPassword(event.target.value)}
+                required
+              />
+              <input
+                className={inputClass}
+                type="password"
+                name="new_password"
+                autoComplete="new-password"
+                placeholder="New password"
+                value={newPassword}
+                onChange={(event) => setNewPassword(event.target.value)}
+                required
+              />
+              <input
+                className={inputClass}
+                type="password"
+                name="confirm_password"
+                autoComplete="new-password"
+                placeholder="Confirm new password"
+                value={confirmPassword}
+                onChange={(event) => setConfirmPassword(event.target.value)}
+                required
+              />
+            </div>
+            <button
+              className={`${buttonClass} mt-4`}
+              type="submit"
+              disabled={passwordBusy}
+            >
+              {passwordBusy ? "Updating…" : "Change password"}
+            </button>
+          </form>
+        </section>
+
+        {/* Email: change the account address with two-step confirmation. */}
+        <section className="mt-6 overflow-hidden rounded-xl border border-white/20">
+          <h2 className="border-b border-white/20 px-4 py-3 text-[12px] font-semibold uppercase tracking-[0.14em] text-white/50">
+            Email
+          </h2>
+          <div className="px-4 py-4">
+            <p className="text-[14px] leading-normal text-white/60">
+              Change the address we use to reach you. We'll email a code to the
+              new address to confirm it.
+            </p>
+            <form className="mt-4 flex flex-col gap-3" onSubmit={handleRequestEmailChange}>
+              <input
+                className={inputClass}
+                type="email"
+                name="new_email"
+                autoComplete="email"
+                placeholder="New email address"
+                value={newEmail}
+                onChange={(event) => setNewEmail(event.target.value)}
+                required
+              />
+              <button
+                className={buttonClass}
+                type="submit"
+                disabled={emailBusy !== null}
+              >
+                {emailBusy === "request" ? "Sending…" : "Send code"}
+              </button>
+            </form>
+            <form className="mt-4 flex flex-col gap-3" onSubmit={handleConfirmEmailChange}>
+              <input
+                className={inputClass}
+                type="text"
+                name="code"
+                inputMode="numeric"
+                placeholder="Confirmation code"
+                value={emailCode}
+                onChange={(event) => setEmailCode(event.target.value)}
+                required
+              />
+              <button
+                className={buttonClass}
+                type="submit"
+                disabled={emailBusy !== null}
+              >
+                {emailBusy === "confirm" ? "Confirming…" : "Confirm email change"}
+              </button>
+            </form>
           </div>
         </section>
 

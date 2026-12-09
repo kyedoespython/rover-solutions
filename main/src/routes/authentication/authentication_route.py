@@ -1,4 +1,3 @@
-import os
 import secrets
 from datetime import datetime, timedelta, timezone
 from flask import current_app, jsonify, request, session
@@ -6,6 +5,7 @@ from flask_login import current_user, logout_user
 from main.extensions import get_supabase_client, limiter
 from main.src.routes import auth_bp
 from main.src.services.email_templates import auth_code_email
+from main.src.services.email_sender import send_email
 from main.src.services.user_services import (
     clear_user_ip,
     get_user_by_email,
@@ -15,15 +15,6 @@ from main.src.services.user_services import (
 
 # Auth code only lives for 10 minutes before expiry
 AUTH_CODE_TTL = timedelta(minutes=10)
-
-# From address for auth-code emails. Defaults to this deployment's verified
-# Resend sender so a deploy works without extra config; override with
-# AUTH_EMAIL_FROM (or SMTP_USER when using a relay).
-AUTH_EMAIL_FROM = (
-    os.environ.get("AUTH_EMAIL_FROM")
-    or os.environ.get("SMTP_USER")
-    or "Festre <no-reply@rover-solutions.com>"
-)
 
 # A brand-new signup may request its first code without logging in, but only
 # from the browser that signed up and only for a short window. This stops
@@ -69,98 +60,11 @@ def _auth_email_parts(email, code):
     return auth_code_email(code, minutes)
 
 
-def _send_via_resend(email, code):
-    import resend  # email client
-
-    api_key = os.environ.get("RESEND_API_KEY")
-    if not api_key:
-        current_app.logger.error("RESEND_API_KEY is not set; auth code was not sent.")
-        return False, "Email delivery is not configured."
-
-    subject, text, html = _auth_email_parts(email, code)
-    resend.api_key = api_key
-    try:
-        resend.Emails.send(
-            {
-                "from": AUTH_EMAIL_FROM,
-                "to": [email],
-                "subject": subject,
-                "text": text,
-                "html": html,
-            }
-        )
-    except Exception as exc:
-        # The usual cause is an unverified Resend domain: until one is verified,
-        # Resend rejects every recipient except the account owner. Log the real
-        # error for the operator but keep the public message generic.
-        current_app.logger.error(
-            "Failed to send auth code to %s from %s: %s",
-            email,
-            AUTH_EMAIL_FROM,
-            exc,
-        )
-        return False, (
-            "We couldn't send the auth code email. Please try again later."
-        )
-    return True, None
-
-
-# Send through any SMTP relay (Brevo, Gmail, SendGrid, ...). Providers that
-# allow single-sender verification (rather than a whole domain) let the app
-# email arbitrary signups without owning a domain.
-def _send_via_smtp(email, code):
-    import smtplib
-    from email.message import EmailMessage
-
-    host = os.environ.get("SMTP_HOST")
-    try:
-        port = int(os.environ.get("SMTP_PORT", "587"))
-    except ValueError:
-        port = 587
-    user = os.environ.get("SMTP_USER")
-    password = os.environ.get("SMTP_PASSWORD")
-    use_tls = os.environ.get("SMTP_USE_TLS", "true").strip().lower() not in {
-        "0",
-        "false",
-        "no",
-        "off",
-    }
-
-    subject, text, html = _auth_email_parts(email, code)
-    message = EmailMessage()
-    message["From"] = AUTH_EMAIL_FROM
-    message["To"] = email
-    message["Subject"] = subject
-    message.set_content(text)
-    message.add_alternative(html, subtype="html")
-
-    try:
-        with smtplib.SMTP(host, port, timeout=20) as server:
-            if use_tls:
-                server.starttls()
-            if user and password:
-                server.login(user, password)
-            server.send_message(message)
-    except Exception as exc:
-        current_app.logger.error(
-            "Failed to send auth code to %s via SMTP %s:%s: %s",
-            email,
-            host,
-            port,
-            exc,
-        )
-        return False, (
-            "We couldn't send the auth code email. Please try again later."
-        )
-    return True, None
-
-
 # send the auth code to the users email address
 def _send_auth_code(email, code):
-    # SMTP wins when configured; otherwise fall back to Resend.
-    if os.environ.get("SMTP_HOST"):
-        return _send_via_smtp(email, code)
-    return _send_via_resend(email, code)
+    # Build the message, then hand it to the shared email transport.
+    subject, text, html = _auth_email_parts(email, code)
+    return send_email(email, subject, text, html)
 
 # Return the account a freshly signed-up browser may act for, or None.
 #

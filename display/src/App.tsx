@@ -2,6 +2,7 @@
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 
 import { ErrorBoundary } from "./components/feedback/ErrorBoundary";
+import { RequireAuth } from "./components/auth/RequireAuth";
 import { AuthProvider } from "./contexts/AuthProvider";
 import { FlashProvider } from "./contexts/FlashProvider";
 import { ThemeProvider } from "./contexts/ThemeProvider";
@@ -27,8 +28,9 @@ function App() {
               <Route path="/" element={<HomePage />} />
               <Route path="/signup" element={<SignupPage />} />
               <Route path="/login" element={<LoginPage />} />
-              <Route path="/auth" element={<AuthPage />} />
-              <Route path="/settings" element={<SettingsPage />} />
+              {/* Account/settings are login-protected so only signed-in users see them. */}
+              <Route path="/auth" element={<RequireAuth><AuthPage /></RequireAuth>} />
+              <Route path="/settings" element={<RequireAuth><SettingsPage /></RequireAuth>} />
               {/* Unknown URLs render the 404 page instead of a blank screen. */}
               <Route path="*" element={<NotFoundPage />} />
             </Routes>

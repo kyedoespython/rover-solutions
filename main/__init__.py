@@ -31,6 +31,7 @@ from .src.routes import (
     frontend_bp,
     login_bp,
     pipelines_bp,
+    settings_bp,
     signup_bp,
     voice_bp,
 )
@@ -66,6 +67,7 @@ _API_BLUEPRINTS = (
     auth_bp,
     contact_bp,
     compression_bp,
+    settings_bp,
     voice_bp,
     bot_bp,
     pipelines_bp,
