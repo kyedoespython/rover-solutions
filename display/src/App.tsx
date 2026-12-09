@@ -12,6 +12,7 @@ import LoginPage from "./pages/login/LoginPage";
 import NotFoundPage from "./pages/not-found/NotFoundPage";
 import SettingsPage from "./pages/settings/SettingsPage";
 import SignupPage from "./pages/signup/SignupPage";
+import { Footer } from "./components/footer/Footer";
 
 function App() {
   return (
@@ -34,6 +35,7 @@ function App() {
               {/* Unknown URLs render the 404 page instead of a blank screen. */}
               <Route path="*" element={<NotFoundPage />} />
             </Routes>
+            <Footer />
           </FlashProvider>
         </AuthProvider>
         </BrowserRouter>
