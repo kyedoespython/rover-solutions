@@ -1,0 +1,13 @@
+Security notice: email change requested
+=======================================
+
+We received a request to change the email address on your Festre account to:
+
+    $new_email
+
+If this was you, you can finish the change by entering the confirmation code that was sent to the new address. No changes have been made to your account yet.
+
+If this wasn't you, your account may be at risk. Sign in to Festre and change your password immediately.
+
+Festre
+This is an automated message; please do not reply.

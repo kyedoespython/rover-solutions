@@ -1,0 +1,13 @@
+Your Festre verification code
+================================
+
+Use this code to finish authenticating your Festre account:
+
+    $code
+
+This code expires in $minutes minutes.
+
+If you didn't request this code, you can safely ignore this email.
+
+Festre
+This is an automated message; please do not reply.

@@ -144,6 +144,21 @@ def request_email_change():
             502,
         )
 
+    # Also notify the account's current address, so the real owner can react if
+    # this change was not theirs. Best effort: log the failure but do not block.
+    warn_subject, warn_text, warn_html = email_templates.email_change_warning_email(
+        new_email
+    )
+    warn_sent, warn_error = send_email(
+        current_user.email, warn_subject, warn_text, warn_html
+    )
+    if not warn_sent:
+        current_app.logger.error(
+            "Failed to send the email-change warning to %s: %s",
+            current_user.email,
+            warn_error,
+        )
+
     return jsonify(
         ok=True,
         message="A confirmation code has been sent to your new address.",
