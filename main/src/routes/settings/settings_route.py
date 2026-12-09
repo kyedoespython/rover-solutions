@@ -89,6 +89,19 @@ def change_password():
         current_app.logger.error("Failed to change password: %s", exc)
         return jsonify(ok=False, errors=["Unable to update your password."]), 500
 
+    # Notify the account's current address, so the real owner can react if this
+    # change was not theirs. Best effort: log the failure but do not block.
+    notify_subject, notify_text, notify_html = email_templates.password_changed_email()
+    notify_sent, notify_error = send_email(
+        current_user.email, notify_subject, notify_text, notify_html
+    )
+    if not notify_sent:
+        current_app.logger.error(
+            "Failed to send the password-changed notice to %s: %s",
+            current_user.email,
+            notify_error,
+        )
+
     return jsonify(
         ok=True,
         message="Your password has been updated.",

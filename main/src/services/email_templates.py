@@ -23,6 +23,7 @@ def _load(filename: str) -> str:
 AUTH_CODE_SUBJECT = "Your Festre verification code"
 EMAIL_CHANGE_SUBJECT = "Confirm your new Festre email"
 EMAIL_CHANGE_WARNING_SUBJECT = "Security notice: your Festre email is being changed"
+PASSWORD_CHANGED_SUBJECT = "Your Festre password was changed"
 
 
 # Return (subject, plain text, HTML) for an auth-code email.
@@ -64,4 +65,14 @@ def email_change_warning_email(new_email: str) -> tuple[str, str, str]:
         EMAIL_CHANGE_WARNING_SUBJECT,
         Template(_load("email_change_warning.txt")).substitute(values),
         Template(_load("email_change_warning.html")).substitute(values),
+    )
+
+
+# Return (subject, plain text, HTML) for the notice sent after a password change.
+def password_changed_email() -> tuple[str, str, str]:
+    values = {"subject": PASSWORD_CHANGED_SUBJECT}
+    return (
+        PASSWORD_CHANGED_SUBJECT,
+        Template(_load("password_changed.txt")).substitute(values),
+        Template(_load("password_changed.html")).substitute(values),
     )
