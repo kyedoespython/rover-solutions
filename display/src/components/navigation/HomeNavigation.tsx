@@ -1,5 +1,5 @@
 // Sticky top navigation shown on the home screen: logo/wordmark on the left,
-// contact + account nav links and auth actions on the right.
+// account nav links and auth actions on the right.
 import { Link } from "react-router-dom";
 
 import logo from "../../assets/icons/festre_logo_black_white.svg";
@@ -27,41 +27,30 @@ export const HomeNavigation = () => {
           <span>Festre</span>
         </Link>
 
-        <div className="flex items-center gap-3 sm:gap-6">
-          <Link to="/contact" className={navLinkClass}>
-            Contact
-          </Link>
-
-          {/* Thin separator between navigation and account actions. */}
-          <span
-            className="hidden h-4 w-px bg-white sm:block"
-            aria-hidden="true"
-          />
-
-          <div className="flex items-center gap-3 sm:gap-4">
-            {user ? (
-              <>
-                <Link to="/settings" className={navLinkClass}>
-                  Settings
-                </Link>
-                <Link to="/auth" className={navLinkClass}>
-                  Account
-                </Link>
-              </>
-            ) : (
-              <>
-                <Link to="/login" className={navLinkClass}>
-                  Log in
-                </Link>
-                <Link
-                  to="/signup"
-                  className="whitespace-nowrap rounded-md bg-white px-3 py-1.5 text-[13px] font-semibold text-black no-underline transition-opacity hover:opacity-90"
-                >
-                  Sign up
-                </Link>
-              </>
-            )}
-          </div>
+        {/* Account actions: settings/account when signed in, login/signup when not. */}
+        <div className="flex items-center gap-3 sm:gap-4">
+          {user ? (
+            <>
+              <Link to="/settings" className={navLinkClass}>
+                Settings
+              </Link>
+              <Link to="/auth" className={navLinkClass}>
+                Account
+              </Link>
+            </>
+          ) : (
+            <>
+              <Link to="/login" className={navLinkClass}>
+                Log in
+              </Link>
+              <Link
+                to="/signup"
+                className="whitespace-nowrap rounded-md bg-white px-3 py-1.5 text-[13px] font-semibold text-black no-underline transition-opacity hover:opacity-90"
+              >
+                Sign up
+              </Link>
+            </>
+          )}
         </div>
       </nav>
     </header>

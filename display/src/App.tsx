@@ -6,7 +6,6 @@ import { AuthProvider } from "./contexts/AuthProvider";
 import { FlashProvider } from "./contexts/FlashProvider";
 import { ThemeProvider } from "./contexts/ThemeProvider";
 import AuthPage from "./pages/auth/AuthPage";
-import ContactPage from "./pages/contact/ContactPage";
 import HomePage from "./pages/home/HomePage";
 import LoginPage from "./pages/login/LoginPage";
 import NotFoundPage from "./pages/not-found/NotFoundPage";
@@ -26,7 +25,6 @@ function App() {
             <Routes>
               {/* Frontend paths mirror the original Flask page routes. */}
               <Route path="/" element={<HomePage />} />
-              <Route path="/contact" element={<ContactPage />} />
               <Route path="/signup" element={<SignupPage />} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/auth" element={<AuthPage />} />

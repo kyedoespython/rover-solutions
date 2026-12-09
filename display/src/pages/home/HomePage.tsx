@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import logo from "../../assets/icons/festre_logo_black_white.svg";
 import { BotPanel } from "../../components/bot/BotPanel";
+import { ContactSection } from "../../components/contact/ContactSection";
 import { HomeNavigation } from "../../components/navigation/HomeNavigation";
 import { PipelinesPanel } from "../../components/pipelines/PipelinesPanel";
 import { TranscribePanel } from "../../components/voice/TranscribePanel";
@@ -99,6 +100,9 @@ export default function HomePage() {
           </div>
         </section>
       </main>
+
+      {/* Contact: its own section further down the home page. */}
+      <ContactSection />
     </div>
   );
 }

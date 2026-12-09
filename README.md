@@ -249,11 +249,10 @@ A fully conversational agent that plans its own analyses is under active develop
     <th align="left">Route</th>
     <th align="left">Purpose</th>
   </tr>
-  <tr><td><code>/</code></td><td>Landing page and product overview</td></tr>
+  <tr><td><code>/</code></td><td>Landing page, product overview, and the contact section</td></tr>
   <tr><td><code>/login</code></td><td>Sign in to an existing account</td></tr>
   <tr><td><code>/signup</code></td><td>Create a new account</td></tr>
   <tr><td><code>/auth</code></td><td>Account page, verification codes, and logout</td></tr>
-  <tr><td><code>/contact</code></td><td>Contact form</td></tr>
 </table>
 
 ## Festre Voice

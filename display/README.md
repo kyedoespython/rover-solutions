@@ -12,13 +12,13 @@ src/
 │   ├── icons/       # Logos and data-type icons
 │   └── images/      # Plot previews and other images
 ├── components/
+│   ├── contact/     # Home page contact section
 │   ├── feedback/    # Flash messages
 │   └── navigation/  # Page navigation
 ├── contexts/        # Auth and flash-message state
 ├── lib/             # API client
 └── pages/
     ├── auth/        # /auth
-    ├── contact/     # /contact
     ├── home/        # /
     ├── login/       # /login
     ├── not-found/   # 404 fallback
