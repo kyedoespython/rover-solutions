@@ -33,6 +33,8 @@ services:
         sync: false
       - key: GROQ_API_KEY_OSS
         sync: false
+      - key: KAGGLE_API_KEY
+        sync: false
       - key: BOT_MODEL
         value: openai/gpt-oss-120b
       - key: PIPELINES_MODEL

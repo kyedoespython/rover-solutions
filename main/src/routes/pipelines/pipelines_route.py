@@ -17,11 +17,12 @@ import re
 import sqlite3
 from datetime import date, datetime
 
-from flask import current_app, jsonify, request
+from flask import current_app, jsonify, request, send_file
 from flask_login import current_user
 
 from main.extensions import limiter
 from main.src.routes import pipelines_bp
+from main.src.services import kaggle_service
 
 # The single table the generated SQL is allowed to read from.
 TABLE_NAME = "dataset"
@@ -502,6 +503,53 @@ def dataset_schema():
         row_count=len(rows),
         preview=preview,
     )
+
+
+@pipelines_bp.post("/pipelines/kaggle/search")
+@limiter.limit("20 per minute", methods=["POST"])
+def kaggle_search():
+    """Search Kaggle datasets for the dataset picker."""
+    denied = _require_login()
+    if denied:
+        return denied
+
+    payload = request.get_json(silent=True) or {}
+    query = (request.form.get("query") or payload.get("query") or "").strip()
+
+    try:
+        datasets = kaggle_service.search_datasets(query)
+    except kaggle_service.KaggleError as exc:
+        return jsonify(ok=False, errors=[str(exc)]), exc.status
+
+    return jsonify(ok=True, datasets=datasets)
+
+
+@pipelines_bp.post("/pipelines/kaggle/import")
+@limiter.limit("6 per minute", methods=["POST"])
+def kaggle_import():
+    """Download one usable file from a Kaggle dataset and return it."""
+    denied = _require_login()
+    if denied:
+        return denied
+
+    payload = request.get_json(silent=True) or {}
+    ref = (request.form.get("ref") or payload.get("ref") or "").strip()
+
+    try:
+        dataset = kaggle_service.fetch_dataset(ref, target="pipelines")
+    except kaggle_service.KaggleError as exc:
+        return jsonify(ok=False, errors=[str(exc)]), exc.status
+
+    response = send_file(
+        io.BytesIO(dataset.data),
+        mimetype=dataset.content_type,
+        as_attachment=True,
+        download_name=dataset.filename,
+        max_age=0,
+    )
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Kaggle-Ref"] = dataset.ref
+    return response
 
 
 @pipelines_bp.post("/pipelines/transform")

@@ -164,6 +164,99 @@ export async function postFormData(
   return result.data;
 }
 
+// A binary download returned by a POST endpoint (used for Kaggle imports).
+export type BlobResponse =
+  | { ok: true; blob: Blob; filename: string }
+  | { ok: false; errors: string[] };
+
+function filenameFromDisposition(header: string | null): string | null {
+  if (!header) {
+    return null;
+  }
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(header);
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded[1]);
+    } catch {
+      // Fall through to the plain filename form.
+    }
+  }
+  const plain = /filename="?([^";]+)"?/i.exec(header);
+  return plain ? plain[1].trim() : null;
+}
+
+async function sendFormBlob(
+  path: string,
+  values: Record<string, string>,
+  token: string,
+): Promise<{
+  status: number;
+  data: ApiResponse | null;
+  blob?: Blob;
+  filename?: string;
+}> {
+  const body = new URLSearchParams();
+  Object.entries(values).forEach(([key, value]) => {
+    body.append(key, value);
+  });
+
+  const response = await fetch(path, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: {
+      Accept: "application/json, application/octet-stream",
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-CSRFToken": token,
+    },
+    body,
+  });
+
+  const contentType = response.headers.get("content-type") ?? "";
+  const disposition = response.headers.get("content-disposition");
+  const isAttachment = /attachment/i.test(disposition ?? "");
+  if (response.ok && (isAttachment || !contentType.includes("application/json"))) {
+    return {
+      status: response.status,
+      data: { ok: true },
+      blob: await response.blob(),
+      filename:
+        filenameFromDisposition(disposition) ?? "dataset.csv",
+    };
+  }
+
+  const data = (await response.json().catch(() => null)) as ApiResponse | null;
+  return { status: response.status, data };
+}
+
+// POST form values and download the binary response, retrying once if the
+// CSRF token expired. Errors come back as a normal ApiResponse shape.
+export async function postFormBlob(
+  path: string,
+  values: Record<string, string>,
+): Promise<BlobResponse> {
+  let token = await getCsrfToken();
+  let result = await sendFormBlob(path, values, token);
+
+  if (isCsrfFailure(result.status, result.data)) {
+    csrfToken = null;
+    token = await getCsrfToken();
+    result = await sendFormBlob(path, values, token);
+  }
+
+  if (result.blob) {
+    return {
+      ok: true,
+      blob: result.blob,
+      filename: result.filename ?? "dataset.csv",
+    };
+  }
+
+  const errors =
+    result.data?.errors ??
+    ["The server returned an unexpected response. Please try again."];
+  return { ok: false, errors };
+}
+
 // GET a JSON endpoint, returning null when it fails or is not JSON.
 export async function getJson<T>(path: string): Promise<T | null> {
   try {

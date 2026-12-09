@@ -10,7 +10,12 @@ import "frappe-charts/dist/frappe-charts.min.css";
 
 import { useAuth } from "../../contexts/auth";
 import { useFlash } from "../../contexts/flash";
-import { postFormData, type ApiResponse } from "../../lib/api";
+import {
+  postFormBlob,
+  postFormData,
+  type ApiResponse,
+} from "../../lib/api";
+import { KaggleSearch, type KaggleDataset } from "../kaggle/KaggleSearch";
 import {
   audioFilename,
   fetchRecordingAudio,
@@ -134,6 +139,8 @@ export function PipelinesPanel() {
   const [dataset, setDataset] = useState<File | null>(null);
   const [schema, setSchema] = useState<SchemaResponse | null>(null);
   const [readingDataset, setReadingDataset] = useState(false);
+  const [kaggleOpen, setKaggleOpen] = useState(false);
+  const [kaggleImporting, setKaggleImporting] = useState<string | null>(null);
 
   // Step 3: transform, then run.
   const [mode, setMode] = useState<TransformMode>("sql_summary");
@@ -284,22 +291,8 @@ export function PipelinesPanel() {
     }
   }
 
-  // Step 2: read the dataset and show its columns.
-  async function handleDatasetPick(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    // Reset so picking the same file again still fires onChange.
-    event.target.value = "";
-    if (!file) {
-      return;
-    }
-
-    const dot = file.name.lastIndexOf(".");
-    const extension = dot === -1 ? "" : file.name.slice(dot).toLowerCase();
-    if (!DATASET_EXTENSIONS.includes(extension)) {
-      pushFlash("Upload a CSV, Excel (.xlsx/.xls) or JSON file.", "error");
-      return;
-    }
-
+  // Step 2: read a dataset (from disk or Kaggle) and show its columns.
+  async function applyDataset(file: File): Promise<SchemaResponse | null> {
     setDataset(file);
     setSchema(null);
     setGenerated(null);
@@ -315,17 +308,87 @@ export function PipelinesPanel() {
 
       if (result.ok) {
         setSchema(result);
-        pushFlash(`Dataset ready: ${result.row_count} rows.`, "success");
-      } else {
-        const errors = result.errors ?? ["Unable to read that dataset."];
-        errors.forEach((error) => pushFlash(error, "error"));
-        setDataset(null);
+        return result;
       }
+
+      const errors = result.errors ?? ["Unable to read that dataset."];
+      errors.forEach((error) => pushFlash(error, "error"));
+      setDataset(null);
+      return null;
     } catch {
       pushFlash("Unable to read that dataset. Please try again.", "error");
       setDataset(null);
+      return null;
     } finally {
       setReadingDataset(false);
+    }
+  }
+
+  async function handleDatasetPick(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    // Reset so picking the same file again still fires onChange.
+    event.target.value = "";
+    if (!file) {
+      return;
+    }
+
+    const dot = file.name.lastIndexOf(".");
+    const extension = dot === -1 ? "" : file.name.slice(dot).toLowerCase();
+    if (!DATASET_EXTENSIONS.includes(extension)) {
+      pushFlash("Upload a CSV, Excel (.xlsx/.xls) or JSON file.", "error");
+      return;
+    }
+
+    const result = await applyDataset(file);
+    if (result) {
+      pushFlash(`Dataset ready: ${result.row_count} rows.`, "success");
+    }
+  }
+
+  // Download one file from a Kaggle dataset and feed it into the same schema
+  // step as a local upload.
+  async function importKaggleDataset(item: KaggleDataset) {
+    if (!user || kaggleImporting) {
+      return;
+    }
+
+    setKaggleImporting(item.ref);
+    try {
+      const result = await postFormBlob("/api/pipelines/kaggle/import", {
+        ref: item.ref,
+      });
+
+      if (!result.ok) {
+        result.errors.forEach((error) => pushFlash(error, "error"));
+        return;
+      }
+
+      const dot = result.filename.lastIndexOf(".");
+      const extension =
+        dot === -1 ? "" : result.filename.slice(dot).toLowerCase();
+      if (!DATASET_EXTENSIONS.includes(extension)) {
+        pushFlash(
+          "Kaggle returned a file Pipelines cannot read. Try another dataset.",
+          "error",
+        );
+        return;
+      }
+
+      const file = new File([result.blob], result.filename, {
+        type: result.blob.type || "application/octet-stream",
+      });
+      const parsed = await applyDataset(file);
+      if (parsed) {
+        setKaggleOpen(false);
+        pushFlash(
+          `Imported ${result.filename} from Kaggle: ${parsed.row_count} rows.`,
+          "success",
+        );
+      }
+    } catch {
+      pushFlash("The Kaggle import failed. Please try again.", "error");
+    } finally {
+      setKaggleImporting(null);
     }
   }
 
@@ -514,17 +577,38 @@ export function PipelinesPanel() {
           </p>
         )}
 
-        {/* Step 2: dataset upload and its shape. */}
-        <label className="flex flex-col gap-1 text-xs font-medium text-gray-600">
-          Dataset (CSV / Excel / JSON)
-          <input
-            type="file"
-            accept={DATASET_EXTENSIONS.join(",")}
-            onChange={(event) => void handleDatasetPick(event)}
-            disabled={readingDataset}
-            className="block w-full cursor-pointer rounded-lg border border-gray-200 bg-white p-2 text-xs text-black file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-black file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white disabled:cursor-not-allowed disabled:opacity-50"
-          />
-        </label>
+        {/* Step 2: dataset upload, Kaggle search, and the dataset's shape. */}
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="flex min-w-[220px] flex-1 flex-col gap-1 text-xs font-medium text-gray-600">
+            Dataset (CSV / Excel / JSON)
+            <input
+              type="file"
+              accept={DATASET_EXTENSIONS.join(",")}
+              onChange={(event) => void handleDatasetPick(event)}
+              disabled={readingDataset || Boolean(kaggleImporting)}
+              className="block w-full cursor-pointer rounded-lg border border-gray-200 bg-white p-2 text-xs text-black file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-black file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white disabled:cursor-not-allowed disabled:opacity-50"
+            />
+          </label>
+          <button
+            type="button"
+            onClick={() => setKaggleOpen((open) => !open)}
+            disabled={readingDataset || Boolean(kaggleImporting)}
+            className={secondaryButtonClass}
+          >
+            {kaggleOpen ? "Hide Kaggle" : "Kaggle datasets"}
+          </button>
+        </div>
+
+        {kaggleOpen && (
+          <div className="rounded-lg border border-gray-200 bg-gray-50 p-3">
+            <KaggleSearch
+              onSelect={importKaggleDataset}
+              activeRef={kaggleImporting}
+              disabled={readingDataset || Boolean(kaggleImporting)}
+              hint="Public datasets are downloaded on the server. The largest supported file (up to 15 MB) is attached to Pipelines."
+            />
+          </div>
+        )}
 
         {readingDataset && (
           <p className="text-xs text-gray-500">Reading dataset…</p>
@@ -585,7 +669,12 @@ export function PipelinesPanel() {
                   <button
                     type="button"
                     onClick={() => void runQuery()}
-                    disabled={running || !dataset}
+                    disabled={
+                      running ||
+                      readingDataset ||
+                      Boolean(kaggleImporting) ||
+                      !dataset
+                    }
                     className={primaryButtonClass}
                   >
                     {running ? "Running…" : "Run query"}
@@ -723,7 +812,13 @@ export function PipelinesPanel() {
           <button
             type="button"
             onClick={() => void transform()}
-            disabled={generating || !transcription || !dataset}
+            disabled={
+              generating ||
+              readingDataset ||
+              Boolean(kaggleImporting) ||
+              !transcription ||
+              !dataset
+            }
             className={primaryButtonClass}
           >
             {generating ? "Transforming…" : "Transform"}

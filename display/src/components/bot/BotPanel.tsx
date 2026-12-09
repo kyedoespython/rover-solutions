@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "r
 import { useAuth } from "../../contexts/auth";
 import { useFlash } from "../../contexts/flash";
 import { postForm, postFormData } from "../../lib/api";
+import { KaggleSearch, type KaggleDataset } from "../kaggle/KaggleSearch";
 
 type ChatMessage = {
   role: "user" | "assistant";
@@ -61,6 +62,8 @@ export function BotPanel() {
   const [uploading, setUploading] = useState(false);
   const [file, setFile] = useState<AttachedFile | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [kaggleOpen, setKaggleOpen] = useState(false);
+  const [kaggleImporting, setKaggleImporting] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -122,10 +125,44 @@ export function BotPanel() {
     }
   }
 
+  async function importKaggleDataset(dataset: KaggleDataset) {
+    if (!user || kaggleImporting) {
+      return;
+    }
+
+    setFileError(null);
+    setKaggleImporting(dataset.ref);
+    try {
+      const result = await postForm("/api/bot/kaggle/import", {
+        ref: dataset.ref,
+      });
+
+      if (result.ok && result.file_path) {
+        setFile({
+          path: result.file_path,
+          name: result.file_name ?? "kaggle-dataset.csv",
+          sizeMb: result.size_mb ?? 0,
+          type: result.file_type ?? "",
+        });
+        setKaggleOpen(false);
+        pushFlash("Kaggle dataset attached.", "success");
+      } else {
+        const errors =
+          result.errors ?? ["Unable to import that Kaggle dataset."];
+        setFileError(errors[0]);
+        errors.forEach((error) => pushFlash(error, "error"));
+      }
+    } catch {
+      setFileError("Unable to import that Kaggle dataset. Please try again.");
+    } finally {
+      setKaggleImporting(null);
+    }
+  }
+
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const text = input.trim();
-    if (!text || sending || uploading || !user) {
+    if (!text || sending || uploading || kaggleImporting || !user) {
       return;
     }
 
@@ -172,14 +209,39 @@ export function BotPanel() {
     <div className="flex h-full min-h-[420px] flex-col text-left">
       {/* Header */}
       <header className="shrink-0 border-b border-black/10 px-4 py-3 sm:px-6">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-base font-semibold text-black">Festre Bot</h2>
-          <span className="text-xs text-gray-500">Powered by Groq</span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold text-black">Festre Bot</h2>
+            <p className="mt-1 text-xs text-gray-500">
+              Coding and data help, with optional file context.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-gray-500">Powered by Groq</span>
+            <button
+              type="button"
+              onClick={() => setKaggleOpen((open) => !open)}
+              disabled={
+                !user || uploading || sending || Boolean(kaggleImporting)
+              }
+              className="rounded-lg border border-black px-2.5 py-1 text-[11px] font-semibold text-black transition-colors hover:bg-black hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {kaggleOpen ? "Hide Kaggle" : "Kaggle datasets"}
+            </button>
+          </div>
         </div>
-        <p className="mt-1 text-xs text-gray-500">
-          Coding and data help, with optional file context.
-        </p>
       </header>
+
+      {kaggleOpen && (
+        <div className="shrink-0 border-b border-black/10 bg-gray-50 px-4 py-3 sm:px-6">
+          <KaggleSearch
+            onSelect={importKaggleDataset}
+            activeRef={kaggleImporting}
+            disabled={uploading || sending || Boolean(kaggleImporting)}
+            hint="Imports download on the server and attach directly. Up to 15 MB; the bot previews the first rows."
+          />
+        </div>
+      )}
 
       {/* Conversation */}
       <div
@@ -229,7 +291,7 @@ export function BotPanel() {
             <button
               type="button"
               onClick={() => setFile(null)}
-              disabled={sending || uploading}
+              disabled={sending || uploading || Boolean(kaggleImporting)}
               className="font-semibold text-black underline disabled:opacity-50"
             >
               Remove
@@ -244,12 +306,12 @@ export function BotPanel() {
             accept={ACCEPT}
             className="hidden"
             onChange={(event) => void handleFilePicked(event)}
-            disabled={!user || uploading || sending}
+            disabled={!user || uploading || sending || Boolean(kaggleImporting)}
           />
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            disabled={!user || uploading || sending}
+            disabled={!user || uploading || sending || Boolean(kaggleImporting)}
             title={`Attach a ${FORMATS_LABEL} file`}
             className={secondaryButtonClass}
           >
@@ -270,7 +332,7 @@ export function BotPanel() {
           <button
             className={primaryButtonClass}
             type="submit"
-            disabled={!user || sending || uploading || !input.trim()}
+            disabled={!user || sending || uploading || Boolean(kaggleImporting) || !input.trim()}
           >
             {sending ? "Sending…" : "Send"}
           </button>

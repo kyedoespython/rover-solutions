@@ -18,6 +18,7 @@ from flask_login import current_user
 
 from main.extensions import get_supabase_client, limiter
 from main.src.routes import bot_bp
+from main.src.services import kaggle_service
 
 BOT_BUCKET = "Festre Bot Files"
 BOT_MAX_UPLOAD_MB = 5
@@ -333,6 +334,64 @@ def upload_bot_file():
         file_name=upload.filename,
         file_type=extension,
         size_mb=round(len(data) / MB, 2),
+    )
+
+
+@bot_bp.post("/bot/kaggle/import")
+@limiter.limit("6 per minute", methods=["POST"])
+def import_kaggle_file():
+    """Download a Kaggle dataset file and attach it to the bot chat."""
+    denied = _require_login()
+    if denied:
+        return denied
+
+    payload = request.get_json(silent=True) or {}
+    ref = (request.form.get("ref") or payload.get("ref") or "").strip()
+
+    try:
+        dataset = kaggle_service.fetch_dataset(ref, target="bot")
+    except kaggle_service.KaggleError as exc:
+        return jsonify(ok=False, errors=[str(exc)]), exc.status
+
+    extension = _file_extension(dataset.filename)
+    if extension not in BOT_FORMATS:
+        return (
+            jsonify(
+                ok=False,
+                errors=[
+                    f"Kaggle returned a file type Festre Bot cannot read "
+                    f"('{extension or dataset.filename}')."
+                ],
+            ),
+            400,
+        )
+
+    client = get_supabase_client()
+    if client is None:
+        return jsonify(ok=False, errors=["Unable to upload the file."]), 500
+
+    path = f"{current_user.get_id()}/{uuid.uuid4().hex}{extension}"
+    try:
+        client.storage.from_(BOT_BUCKET).upload(
+            path,
+            dataset.data,
+            {
+                "content-type": BOT_FORMATS[extension],
+                "upsert": "false",
+            },
+        )
+    except Exception as exc:
+        current_app.logger.error("Failed to upload a Kaggle bot file: %s", exc)
+        return jsonify(ok=False, errors=["Unable to upload the file."]), 500
+
+    return jsonify(
+        ok=True,
+        file_path=path,
+        file_name=dataset.filename,
+        file_type=extension,
+        size_mb=round(len(dataset.data) / MB, 2),
+        source="kaggle",
+        source_ref=dataset.ref,
     )
 
 

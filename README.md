@@ -155,7 +155,7 @@ The platform foundation — accounts, authentication, contact, and the React app
     <td>✅ Live</td>
   </tr>
   <tr>
-    <td><strong>Groq (Llama)</strong></td>
+    <td><strong>Groq (GPT-OSS)</strong></td>
     <td>Translates a transcription into read-only SQL for Pipelines; also backs Festre Bot chat.</td>
     <td>✅ Live</td>
   </tr>
@@ -237,7 +237,7 @@ Flask application (Gunicorn in production)
 The analysis pipeline runs on the same backend and ships today as **Pipelines**:
 
 ```text
-Recording ──▶ Whisper (speech-to-text) ──▶ Llama writes SQL ──▶ Python runs it (SQLite) ──▶ Chart + table + summary
+Recording ──▶ Whisper (speech-to-text) ──▶ Groq model writes SQL ──▶ Python runs it (SQLite) ──▶ Chart + table + summary
 ```
 
 A fully conversational agent that plans its own analyses is under active development.
@@ -294,6 +294,9 @@ data questions, backed by Groq chat completions.
 - **Files:** CSV, Excel (`.xlsx`/`.xls`), SQL, SQLite (`.sqlite`/`.sqlite3`/`.db`)
   and Parquet, up to 5 MB. Uploads go to the private `Festre Bot Files` bucket
   under `<user_id>/`.
+- **Kaggle:** the *Kaggle datasets* button searches public datasets and attaches
+  one directly. Imports are downloaded on the server, capped at 15 MB, and use
+  the same private bucket.
 - **Context:** the selected file is parsed into a short preview (headers + sample
   rows, SQL text, SQLite schema/sample rows, spreadsheet/Parquet rows) and sent
   with the prompt. The full dataset is never sent.
@@ -302,6 +305,7 @@ data questions, backed by Groq chat completions.
 | Endpoint | Method | Notes |
 |---|---|---|
 | `/api/bot/upload` | POST | Signed in · CSV/Excel/SQL/SQLite/Parquet · 5 MB |
+| `/api/bot/kaggle/import` | POST | Signed in · 6/min · `ref` → downloaded file stored in the bucket |
 | `/api/bot/chat` | POST | Signed in · message + history + optional `file_path` |
 
 The `Festre Bot Files` bucket allows `text/csv`, XLSX, XLS,
@@ -311,8 +315,8 @@ The `Festre Bot Files` bucket allows `text/csv`, XLSX, XLS,
 
 The **Pipelines** item in the sidebar turns a saved recording's transcription
 into a real query over an uploaded dataset, then charts the answer. This is
-where the guiding principle becomes concrete: **Llama writes the SQL, Python
-runs it.** The model never does arithmetic.
+where the guiding principle becomes concrete: **the model writes the SQL,
+Python runs it.** The model never does arithmetic.
 
 ### How it works
 
@@ -325,7 +329,7 @@ runs it.** The model never does arithmetic.
    column names with their inferred SQLite types plus the row count.
 3. **Transform.** The option menu at the bottom of the panel chooses the
    output: **SQL + summary** (default), **SQL only**, or **Summary only**.
-   Llama sees the dataset's columns, types, a few sample values, and the
+   The model sees the dataset's columns, types, a few sample values, and the
    transcription — never the full data — and returns the statement plus two
    plain-English explanations: what the statement does, and what the result
    will be.
@@ -356,6 +360,32 @@ runs it.** The model never does arithmetic.
 **Model:** `openai/gpt-oss-120b` (`PIPELINES_MODEL`), available on the current
 Groq plan, with the same optional `PIPELINES_FALLBACK_MODEL`. **Key:** `GROQ_API_KEY_OSS`,
 falling back to `GROQ_API_KEY`.
+
+### Kaggle datasets
+
+Pipelines and Festre Bot can both search Kaggle and import a public dataset
+without leaving the app.
+
+- Set `KAGGLE_API_KEY` to a Kaggle API token (`KGAT_...`). The current token
+  format is a bearer token, so no username is required.
+- Search is rate-limited to 20 requests/minute and imports to 6/minute.
+- An import streams the dataset archive (max 150 MB), picks the largest
+  supported tabular file, and caps the extracted file at 15 MB. Supported:
+  CSV, Excel, JSON, JSONL and Parquet (plus SQLite for Festre Bot).
+- Parquet is converted to CSV for Pipelines; JSON/JSONL is converted to CSV for
+  Festre Bot; JSONL is converted to JSON for Pipelines.
+- The token never reaches the browser. Kaggle errors are returned as plain
+  messages without credentials.
+
+| Endpoint | Method | Notes |
+|---|---|---|
+| `/api/pipelines/kaggle/search` | POST | Signed in · 20/min · `query` → dataset list |
+| `/api/pipelines/kaggle/import` | POST | Signed in · 6/min · `ref` → one extracted file |
+| `/api/bot/kaggle/import` | POST | Signed in · 6/min · `ref` → file stored in `Festre Bot Files` |
+
+The shared download/search code lives in
+`main/src/services/kaggle_service.py`; the search UI is
+`display/src/components/kaggle/KaggleSearch.tsx`.
 
 **Frontend:** `display/src/components/pipelines/PipelinesPanel.tsx`, with the
 recording/audio helpers shared with the Transcribe panel in
@@ -448,6 +478,7 @@ npm run build
     <tr><td><code>SMTP_USE_TLS</code></td><td>Use STARTTLS; defaults to <code>true</code>.</td></tr>
     <tr><td><code>GROQ_API_KEY_WHISPER</code></td><td>Groq key used by Whisper transcription.</td></tr>
     <tr><td><code>GROQ_API_KEY_OSS</code></td><td>Groq key used by Festre Bot chat and Pipelines SQL generation (Pipelines also accepts <code>GROQ_API_KEY</code>).</td></tr>
+    <tr><td><code>KAGGLE_API_KEY</code></td><td>Kaggle API token (<code>KGAT_...</code>) used by Kaggle dataset search and imports. No username is required.</td></tr>
     <tr><td><code>BOT_MODEL</code></td><td>Optional Groq chat model for Festre Bot; defaults to <code>openai/gpt-oss-120b</code>.</td></tr>
     <tr><td><code>BOT_FALLBACK_MODEL</code></td><td>Fallback model used when <code>BOT_MODEL</code> is unavailable.</td></tr>
     <tr><td><code>PIPELINES_MODEL</code></td><td>Optional Groq chat model for Pipelines SQL generation; defaults to <code>openai/gpt-oss-120b</code>.</td></tr>
@@ -558,6 +589,7 @@ Render runs this project as a **Docker** service — select **Docker** as the ru
 | `SMTP_USE_TLS` | STARTTLS toggle, default `true`. |
 | `GROQ_API_KEY_WHISPER` | Groq key used by Whisper transcription. |
 | `GROQ_API_KEY_OSS` | Groq key used by Festre Bot. |
+| `KAGGLE_API_KEY` | Kaggle API token (`KGAT_...`) for dataset search and imports. |
 | `TRUSTED_HOSTS` | Your public hostname(s), including the `*.onrender.com` host, e.g. `festre.onrender.com,www.festre.com`. Leave unset to skip Host-header checks. |
 | `APP_ENV` | `production` (already the image default). |
 
