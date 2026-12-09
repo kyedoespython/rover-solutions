@@ -1,3 +1,5 @@
+// Sticky top navigation shown on the home screen: logo/wordmark on the left,
+// contact + account nav links and auth actions on the right.
 import { Link } from "react-router-dom";
 
 import logo from "../../assets/icons/festre_logo_black_white.svg";
@@ -7,6 +9,7 @@ import { useAuth } from "../../contexts/auth";
 const navLinkClass =
   "whitespace-nowrap text-[13px] font-medium text-white no-underline transition-colors hover:text-white";
 
+// Home header with logo + navigation; account links depend on auth state.
 export const HomeNavigation = () => {
   const { user } = useAuth();
 

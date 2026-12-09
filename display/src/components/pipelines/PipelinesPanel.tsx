@@ -72,6 +72,7 @@ const headingClass = "text-sm font-semibold text-black";
 // main/src/routes/pipelines/pipelines_route.py (and AGENTS.md).
 const DATASET_EXTENSIONS = [".csv", ".xlsx", ".xls", ".json"];
 
+// Flatten a raw cell value into display text for the results table.
 function formatCell(value: unknown): string {
   if (value == null) {
     return "—";

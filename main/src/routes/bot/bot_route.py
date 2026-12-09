@@ -64,10 +64,14 @@ files. Be concise, practical and friendly.
 # --- Helpers ---------------------------------------------------------------
 
 
+# Human-readable list of the file types the Bot assistant can preview, used in
+# the validation error returned by the upload route.
 def _supported_formats_label() -> str:
+    # Returns a friendly "CSV, Excel, SQL, ..." string (no paths or counts).
     return "CSV, Excel (.xlsx/.xls), SQL, SQLite (.sqlite/.sqlite3/.db) or Parquet"
 
 
+# Build the Groq chat-completion client from the server-side key.
 def _bot_client():
     try:
         import groq
@@ -84,17 +88,23 @@ def _bot_client():
     return groq.Groq(api_key=api_key)
 
 
+# Shorten preview text with an explicit truncation marker when needed.
 def _truncate(text: str) -> str:
+    # Prepends a "\n[preview truncated]" note after the limit.
     if len(text) > BOT_PREVIEW_MAX_CHARS:
         return text[:BOT_PREVIEW_MAX_CHARS] + "\n[preview truncated]"
     return text
 
 
+# Render a CSV payload as pipe-separated rows, capped at 16 data rows.
 def _preview_csv(data: bytes) -> str:
+    # Decodes with errors="replace" so binary-ish CSV never crashes the preview.
     text = data.decode("utf-8", errors="replace")
     reader = csv.reader(io.StringIO(text))
+    # rows list collects the joined lines for the LLM context.
     lines = []
     for index, row in enumerate(reader):
+        # First 16 rows are enough context; flag truncation after that.
         if index >= 16:
             lines.append("...")
             break
@@ -102,10 +112,13 @@ def _preview_csv(data: bytes) -> str:
     return "\n".join(lines)
 
 
+# Render a SQL file: no structural parsing needed, so just surface the text.
 def _preview_sql(data: bytes) -> str:
+    # Raw text only; the model reads the query directly.
     return data.decode("utf-8", errors="replace")
 
 
+# Render an Excel workbook as pipe-separated rows, capped at 16 rows per sheet.
 def _preview_excel(data: bytes, extension: str) -> str:
     if extension == ".xlsx":
         import openpyxl
@@ -185,6 +198,7 @@ def _preview_sqlite(data: bytes) -> str:
             pass
 
 
+# Render a Parquet dataset as a column list plus pipe-separated sample rows.
 def _preview_parquet(data: bytes) -> str:
     import pyarrow.parquet as parquet
 

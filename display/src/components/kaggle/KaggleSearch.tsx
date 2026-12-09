@@ -1,25 +1,41 @@
+// Festre Bot / Pipelines Kaggle search: text or pasted dataset link search with
+// a compact result list and a one-click "Use" import trigger.
 import { useState, type FormEvent } from "react";
 
 import { useFlash } from "../../contexts/flash";
 import { postForm, type ApiResponse } from "../../lib/api";
 
+// Compact Kaggle dataset record shared by search results and the import flow.
 export type KaggleDataset = {
+  // Kaggle "owner/dataset" ref, e.g. "uciml/iris".
   ref: string;
+  // Human-readable dataset title.
   title: string;
+  // Short description of the dataset.
   subtitle: string;
+  // Dataset owner name.
   owner: string;
+  // Size in bytes (from Kaggle's totalBytes), or 0 when unknown.
   size_bytes: number;
+  // Lifetime download count from Kaggle.
   download_count: number;
+  // ISO-ish last-updated timestamp string.
   last_updated: string;
+  // Kaggle dataset page URL.
   url: string;
+  // License name, when Kaggle reports one.
   license?: string;
 };
 
+// Shape of the /api/pipelines/kaggle/search response, including the optional
+// datasets array. Errors ride along as the common ApiResponse `errors` field.
 type KaggleSearchResponse = ApiResponse & {
   datasets?: KaggleDataset[];
 };
 
+// Props for the search box: onSelect fires when the user picks a dataset to use.
 type KaggleSearchProps = {
+  // Called with the selected dataset; the parent triggers the import.
   onSelect: (dataset: KaggleDataset) => void | Promise<void>;
   // Ref currently being imported, so its button can show progress.
   activeRef?: string | null;
@@ -27,6 +43,7 @@ type KaggleSearchProps = {
   hint?: string;
 };
 
+// Format a byte count as a compact human string (B / KB / MB / GB).
 function formatBytes(bytes: number): string {
   if (!bytes || bytes < 0) {
     return "size unknown";
@@ -43,6 +60,7 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
 }
 
+// Format a number for compact display (1.2K / 3.4M downloads).
 function formatCount(value: number): string {
   if (!value) {
     return "0";
@@ -64,6 +82,8 @@ function formatUpdated(value: string): string {
   return date.toLocaleDateString(undefined, { dateStyle: "medium" });
 }
 
+// Kaggle search box: user types a search term or pastes a
+// "kaggle.com/datasets/owner/dataset" link; results list datasets for a choice.
 export function KaggleSearch({
   onSelect,
   activeRef,
@@ -71,10 +91,14 @@ export function KaggleSearch({
   hint,
 }: KaggleSearchProps) {
   const { pushFlash } = useFlash();
+  // Search term, or a pasted dataset link/ref; kept in local state.
   const [query, setQuery] = useState("");
+  // Last successful search results; null while still loading / on failure.
   const [results, setResults] = useState<KaggleDataset[] | null>(null);
   const [searching, setSearching] = useState(false);
 
+  // Run a search against /api/pipelines/kaggle/search and store the datasets.
+  // The backend resolves pasted refs/links directly, so text and links share one path.
   async function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const text = query.trim();
@@ -123,8 +147,10 @@ export function KaggleSearch({
         </button>
       </form>
 
+      {/* Optional hint about import limits, e.g. for the Bot panel. */}
       {hint && <p className="text-[11px] text-gray-400">{hint}</p>}
 
+      {/* Results list: shown only when at least one dataset came back. */}
       {results &&
         (results.length > 0 ? (
           <ul className="max-h-56 space-y-1.5 overflow-y-auto pr-1">

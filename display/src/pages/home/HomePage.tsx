@@ -1,3 +1,4 @@
+// Home page: dark hero with one content section at a time, switched by the nav.
 import { useState } from "react";
 
 import logo from "../../assets/icons/festre_logo_black_white.svg";
@@ -10,6 +11,7 @@ import { VoicePanel } from "../../components/voice/VoicePanel";
 // The white content box shows one section at a time.
 type HomeSection = "voice" | "transcribe" | "bot" | "pipelines";
 
+// Tailwind class string for one section tab: active tab is bold, inactive is muted.
 function sectionClass(active: boolean): string {
   return [
     "whitespace-nowrap px-3 py-2 text-left text-sm no-underline transition-colors",
@@ -17,6 +19,7 @@ function sectionClass(active: boolean): string {
   ].join(" ");
 }
 
+// Landing page: hero heading plus a white content box hosting one panel at a time.
 export default function HomePage() {
   const [section, setSection] = useState<HomeSection>("voice");
 
