@@ -37,20 +37,6 @@ def _clean(value) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
-# Hash a plain password with Werkzeug's default PBKDF2 scheme.
-def hash_password(raw_password: str) -> str:
-    # Delegates to generate_password_hash; the stored value includes the salt.
-    return generate_password_hash(raw_password)
-
-
-# Compare a plain password against a stored hash without raising on mismatch.
-def verify_password(password: str, raw_password: str) -> bool:
-    # Short-circuits on empty input before running the hash comparison.
-    if not password or not raw_password:
-        return False
-    return check_password_hash(password, raw_password)
-
-
 def validate_username(value) -> str:
     username = _clean(value)
     if not USERNAME_RE.match(username):
@@ -97,10 +83,12 @@ def validate_signup_form(form) -> tuple[dict, list[str]]:
     return data, errors
 
 
+# Hash a plain password with Werkzeug's default PBKDF2 scheme.
 def hash_password(raw_password: str) -> str:
     return generate_password_hash(raw_password)
 
 
+# Compare a plain password against a stored hash without raising on mismatch.
 def verify_password(password: str, raw_password: str) -> bool:
     if not password or not raw_password:
         return False
