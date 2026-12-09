@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 
-import { HomeLink } from "../../components/navigation/HomeLink";
+import { HomeNavigation } from "../../components/navigation/HomeNavigation";
 import { useAuth } from "../../contexts/auth";
 import { useFlash } from "../../contexts/flash";
 import { postForm } from "../../lib/api";
@@ -56,7 +56,7 @@ export default function ContactPage() {
 
   return (
     <div className="flex min-h-viewport flex-col bg-black font-sans leading-normal text-white">
-      <HomeLink tone="light" />
+      <HomeNavigation />
 
       <div className="flex flex-1 flex-col items-center justify-center px-6 py-12 sm:p-12">
         <h2 className="mb-6 text-center text-[32px] font-extrabold tracking-[-0.02em] sm:text-[40px]">

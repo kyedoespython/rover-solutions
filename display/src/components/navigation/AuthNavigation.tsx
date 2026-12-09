@@ -13,7 +13,7 @@ export function AuthNavigation() {
 
   return (
     // Minimal right-aligned header used on the account/auth pages.
-    <nav className="flex items-center justify-end px-8 py-3">
+    <nav className="sticky top-0 z-100 flex items-center justify-end px-8 py-3">
       <div className="flex gap-5 text-[13px]">
         <Link to="/" className={linkClass}>
           Home

@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 
 import { PasswordField } from "../../components/forms/PasswordField";
 import { buttonClass, headingClass, inputClass } from "../../components/forms/authStyles";
-import { HomeLink } from "../../components/navigation/HomeLink";
+import { HomeNavigation } from "../../components/navigation/HomeNavigation";
 import { useFlash } from "../../contexts/flash";
 import { postForm } from "../../lib/api";
 
@@ -72,7 +72,7 @@ export default function SignupPage() {
 
   return (
     <div className="flex min-h-viewport flex-col bg-black font-sans leading-normal text-white">
-      <HomeLink tone="light" />
+      <HomeNavigation />
 
       <main className="m-auto w-full max-w-[420px] px-6 py-12 text-center sm:px-10 sm:py-14">
         <h1 className={headingClass}>Create an account</h1>
