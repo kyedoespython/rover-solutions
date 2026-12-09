@@ -106,12 +106,12 @@ export function KaggleSearch({
       <form onSubmit={search} className="flex gap-2">
         <input
           type="search"
-          aria-label="Search Kaggle datasets"
-          placeholder="Search Kaggle datasets (e.g. titanic, sales)"
+          aria-label="Search Kaggle datasets or paste a dataset link"
+          placeholder="Search Kaggle, or paste kaggle.com/datasets/owner/dataset"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           disabled={disabled || searching}
-          maxLength={120}
+          maxLength={300}
           className="min-w-0 flex-1 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs text-black placeholder:text-gray-400 outline-none transition-colors focus:border-gray-400 disabled:cursor-not-allowed disabled:opacity-60"
         />
         <button

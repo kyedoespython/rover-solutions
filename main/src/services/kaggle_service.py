@@ -41,6 +41,16 @@ REF_PATTERN = re.compile(
     r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$"
 )
 
+# Pasting a dataset link should look up that dataset directly instead of
+# running a text search for the URL. Accept http(s), an optional www, and any
+# trailing path/query/fragment (for example /versions/1).
+DATASET_URL_PATTERN = re.compile(
+    r"^(?:https?://)?(?:www\.)?kaggle\.com/datasets/"
+    r"([A-Za-z0-9][A-Za-z0-9_.-]{0,99}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99})"
+    r"(?:[/?#].*)?$",
+    re.IGNORECASE,
+)
+
 # Extensions each consumer can read after import. Parquet/JSONL are converted
 # where the target cannot read them directly.
 PIPELINES_EXTENSIONS = {".csv", ".xlsx", ".xls", ".json", ".jsonl", ".parquet"}
@@ -108,7 +118,7 @@ def _headers(accept: str = "application/json") -> dict:
 def _raise_for_status(status: int, action: str = "request") -> None:
     if status in (401, 403):
         # Kaggle reports unknown/private datasets as 403 rather than 404.
-        if action == "download":
+        if action in {"download", "view"}:
             raise KaggleError(
                 "That Kaggle dataset was not found or is private.", 404
             )
@@ -158,11 +168,68 @@ def _get(
 # --- Search ----------------------------------------------------------------
 
 
+# Pull a dataset ref out of "owner/dataset" or a pasted Kaggle dataset URL.
+def _ref_from_query(query: str) -> str | None:
+    match = DATASET_URL_PATTERN.match(query)
+    if match:
+        return match.group(1)
+    if REF_PATTERN.match(query):
+        return query
+    return None
+
+
+# Convert one Kaggle dataset object into the compact shape the UI expects.
+def _dataset_summary(item: dict) -> dict:
+    ref = str(item.get("ref") or "").strip()
+    owner = (
+        str(item.get("ownerName") or "").strip()
+        or (str(item.get("ownerRef") or "").split("/")[-1])
+        or ref.split("/")[0]
+    )
+    return {
+        "ref": ref,
+        "title": str(item.get("title") or ref).strip(),
+        "subtitle": str(item.get("subtitle") or "").strip(),
+        "owner": owner,
+        "size_bytes": int(item.get("totalBytes") or 0),
+        "download_count": int(item.get("downloadCount") or 0),
+        "last_updated": str(item.get("lastUpdated") or "").strip(),
+        "url": str(item.get("url") or "").strip()
+        or f"https://www.kaggle.com/datasets/{ref}",
+        "license": str(item.get("licenseName") or "").strip(),
+    }
+
+
+# Look up one dataset by ref so pasted links resolve without a text search.
+def _view_dataset(ref: str) -> dict:
+    response = _get(f"/datasets/view/{ref}", action="view")
+    try:
+        payload = response.json()
+    except ValueError as exc:
+        raise KaggleError(
+            "Kaggle returned an unexpected dataset response.", 502
+        ) from exc
+    finally:
+        response.close()
+
+    if not isinstance(payload, dict):
+        raise KaggleError("That Kaggle dataset was not found.", 404)
+    if not REF_PATTERN.match(str(payload.get("ref") or "")):
+        raise KaggleError("That Kaggle dataset was not found.", 404)
+    return _dataset_summary(payload)
+
+
 # Search public Kaggle datasets and return compact result records.
 def search_datasets(query: str) -> list[dict]:
     query = (query or "").strip()
     if not query:
-        raise KaggleError("Enter a search term.", 400)
+        raise KaggleError("Enter a search term or paste a dataset link.", 400)
+
+    # A link (or owner/dataset ref) opens that one dataset directly.
+    ref = _ref_from_query(query)
+    if ref:
+        return [_view_dataset(ref)]
+
     if len(query) > SEARCH_QUERY_MAX:
         raise KaggleError(
             f"Search terms must be {SEARCH_QUERY_MAX} characters or fewer.",
@@ -190,29 +257,9 @@ def search_datasets(query: str) -> list[dict]:
     for item in payload[:SEARCH_LIMIT]:
         if not isinstance(item, dict):
             continue
-        ref = str(item.get("ref") or "").strip()
-        if not REF_PATTERN.match(ref):
+        if not REF_PATTERN.match(str(item.get("ref") or "").strip()):
             continue
-
-        owner = (
-            str(item.get("ownerName") or "").strip()
-            or (str(item.get("ownerRef") or "").split("/")[-1])
-            or ref.split("/")[0]
-        )
-        datasets.append(
-            {
-                "ref": ref,
-                "title": str(item.get("title") or ref).strip(),
-                "subtitle": str(item.get("subtitle") or "").strip(),
-                "owner": owner,
-                "size_bytes": int(item.get("totalBytes") or 0),
-                "download_count": int(item.get("downloadCount") or 0),
-                "last_updated": str(item.get("lastUpdated") or "").strip(),
-                "url": str(item.get("url") or "").strip()
-                or f"https://www.kaggle.com/datasets/{ref}",
-                "license": str(item.get("licenseName") or "").strip(),
-            }
-        )
+        datasets.append(_dataset_summary(item))
     return datasets
 
 

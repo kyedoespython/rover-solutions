@@ -366,6 +366,8 @@ falling back to `GROQ_API_KEY`.
 Pipelines and Festre Bot can both search Kaggle and import a public dataset
 without leaving the app.
 
+- Search by name, paste a dataset link (`kaggle.com/datasets/owner/dataset`), or
+  enter its ref (`owner/dataset`). Links and refs open that dataset directly.
 - Set `KAGGLE_API_KEY` to a Kaggle API token (`KGAT_...`). The current token
   format is a bearer token, so no username is required.
 - Search is rate-limited to 20 requests/minute and imports to 6/minute.
