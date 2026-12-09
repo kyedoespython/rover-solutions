@@ -262,6 +262,7 @@ The voice panel records in the browser or accepts an uploaded file.
 
 - **Accepted upload formats:** `.wav` and `.mp3` (`UPLOAD_FORMATS` in `voice_route.py`, mirrored in `display/src/components/voice/uploadFormats.ts`).
 - **Compression:** uploads are re-encoded to mono 16 kHz MP3 at 48 kbps with FFmpeg before they are stored. If FFmpeg is unavailable the original file is stored unchanged.
+- **Transcription:** Groq's `whisper-large-v3-turbo`, using `GROQ_API_KEY_WHISPER`.
 - **Storage:** files go to the private `Festre Audio Files` bucket under `<user_id>/`, and the object path is written to `Festre Voice.voice_file_path` with an `uploaded_at` timestamp.
 - **Playback:** the bucket is private, so the API returns short-lived signed URLs (`VOICE_SIGNED_URL_TTL_SECONDS`, default 3600) instead of permanent links. The saved-recordings list refreshes an expired link through the `/url` endpoint.
 - **Free allowance:** 50 MB per account (`VOICE_STORAGE_QUOTA_MB`). The panel shows used/free MB and a usage bar.
@@ -286,10 +287,8 @@ the only way in.
 The **Festre Bot** item in the sidebar opens a chat assistant for coding and
 data questions, backed by Groq chat completions.
 
-- **Model:** `BOT_MODEL` (default `llama-3.3-70b-versatile`). If Groq does not
-  expose that model for the key, the route automatically falls back to
-  `BOT_FALLBACK_MODEL` (default `openai/gpt-oss-120b`) and remembers the choice
-  for the process lifetime.
+- **Model:** `openai/gpt-oss-120b` (`BOT_MODEL`), available on the current Groq
+  plan. Override with `BOT_MODEL` / `BOT_FALLBACK_MODEL` if needed.
 - **Key:** the bot uses `GROQ_API_KEY_LLAMA`; Whisper uses
   `GROQ_API_KEY_WHISPER`.
 - **Files:** CSV, Excel (`.xlsx`/`.xls`), SQL, SQLite (`.sqlite`/`.sqlite3`/`.db`)
@@ -354,10 +353,8 @@ runs it.** The model never does arithmetic.
 | `/api/pipelines/transform` | POST | Signed in · 10/min · transcript + dataset + mode → `sql` / `summary` / `result` |
 | `/api/pipelines/query` | POST | Signed in · 30/min · SQL + dataset → result columns and rows (max 500) |
 
-**Model:** `PIPELINES_MODEL` (default `llama-3.3-70b-versatile`), with the same
-automatic fallback as Festre Bot — if Groq does not expose the model for the
-key, the route switches to `PIPELINES_FALLBACK_MODEL` (default
-`openai/gpt-oss-120b`) and remembers the choice. **Key:** `GROQ_API_KEY_LLAMA`,
+**Model:** `openai/gpt-oss-120b` (`PIPELINES_MODEL`), available on the current
+Groq plan, with the same optional `PIPELINES_FALLBACK_MODEL`. **Key:** `GROQ_API_KEY_LLAMA`,
 falling back to `GROQ_API_KEY`.
 
 **Frontend:** `display/src/components/pipelines/PipelinesPanel.tsx`, with the
@@ -451,10 +448,10 @@ npm run build
     <tr><td><code>SMTP_USE_TLS</code></td><td>Use STARTTLS; defaults to <code>true</code>.</td></tr>
     <tr><td><code>GROQ_API_KEY_WHISPER</code></td><td>Groq key used by Whisper transcription.</td></tr>
     <tr><td><code>GROQ_API_KEY_LLAMA</code></td><td>Groq key used by Festre Bot chat and Pipelines SQL generation (Pipelines also accepts <code>GROQ_API_KEY</code>).</td></tr>
-    <tr><td><code>BOT_MODEL</code></td><td>Optional Groq chat model for Festre Bot; defaults to <code>llama-3.3-70b-versatile</code>.</td></tr>
+    <tr><td><code>BOT_MODEL</code></td><td>Optional Groq chat model for Festre Bot; defaults to <code>openai/gpt-oss-120b</code>.</td></tr>
     <tr><td><code>BOT_FALLBACK_MODEL</code></td><td>Fallback model used when <code>BOT_MODEL</code> is unavailable.</td></tr>
-    <tr><td><code>PIPELINES_MODEL</code></td><td>Optional Groq chat model for Pipelines SQL generation; defaults to <code>llama-3.3-70b-versatile</code>.</td></tr>
-    <tr><td><code>PIPELINES_FALLBACK_MODEL</code></td><td>Fallback model used when <code>PIPELINES_MODEL</code> is unavailable; defaults to <code>openai/gpt-oss-120b</code>.</td></tr>
+    <tr><td><code>PIPELINES_MODEL</code></td><td>Optional Groq chat model for Pipelines SQL generation; defaults to <code>openai/gpt-oss-120b</code>.</td></tr>
+    <tr><td><code>PIPELINES_FALLBACK_MODEL</code></td><td>Fallback model used when <code>PIPELINES_MODEL</code> is unavailable.</td></tr>
     <tr><td><code>WHISPER_LANGUAGE</code></td><td>Optional transcription language; defaults to <code>en</code>.</td></tr>
     <tr><td><code>VOICE_STORAGE_QUOTA_MB</code></td><td>Free voice storage per account, in MB; defaults to <code>50</code>.</td></tr>
     <tr><td><code>VOICE_SIGNED_URL_TTL_SECONDS</code></td><td>Lifetime of voice playback links, in seconds; defaults to <code>3600</code>.</td></tr>

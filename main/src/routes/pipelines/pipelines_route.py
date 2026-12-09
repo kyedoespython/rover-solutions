@@ -61,9 +61,9 @@ TRANSCRIPT_MAX_LENGTH = 12000
 EXPLANATION_MAX_LENGTH = 800
 MAX_TOKENS = 1200
 
-# Preferred model, with the same fallback dance as Festre Bot: the key may not
-# expose the preferred model, so retry once with the fallback.
-PIPELINES_MODEL = os.environ.get("PIPELINES_MODEL", "llama-3.3-70b-versatile")
+# Pipelines uses the same available coding model as Festre Bot; override with
+# PIPELINES_MODEL.
+PIPELINES_MODEL = os.environ.get("PIPELINES_MODEL", "openai/gpt-oss-120b")
 PIPELINES_FALLBACK_MODEL = os.environ.get(
     "PIPELINES_FALLBACK_MODEL",
     "openai/gpt-oss-120b",

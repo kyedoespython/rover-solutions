@@ -21,9 +21,9 @@ from main.src.routes import bot_bp
 
 BOT_BUCKET = "Festre Bot Files"
 BOT_MAX_UPLOAD_MB = 5
-# Preferred model for the Llama key. If Groq does not expose it for the current
-# key, the route falls back to BOT_FALLBACK_MODEL and remembers the choice.
-BOT_MODEL = os.environ.get("BOT_MODEL", "llama-3.3-70b-versatile")
+# Festre Bot's chat model. openai/gpt-oss-120b is available on the current
+# Groq plan and is strong at coding; override with BOT_MODEL.
+BOT_MODEL = os.environ.get("BOT_MODEL", "openai/gpt-oss-120b")
 BOT_FALLBACK_MODEL = os.environ.get(
     "BOT_FALLBACK_MODEL", "openai/gpt-oss-120b"
 )

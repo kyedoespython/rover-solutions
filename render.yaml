@@ -34,7 +34,9 @@ services:
       - key: GROQ_API_KEY_LLAMA
         sync: false
       - key: BOT_MODEL
-        value: llama-3.3-70b-versatile
+        value: openai/gpt-oss-120b
+      - key: PIPELINES_MODEL
+        value: openai/gpt-oss-120b
       - key: TRUSTED_HOSTS
         sync: false
 
