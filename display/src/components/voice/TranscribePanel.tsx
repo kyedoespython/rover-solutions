@@ -2,78 +2,21 @@ import { useEffect, useRef, useState } from "react";
 
 import { useAuth } from "../../contexts/auth";
 import { useFlash } from "../../contexts/flash";
-import { getJson, postFormData } from "../../lib/api";
-
-// One row of the Supabase "Festre Voice" table plus its short-lived signed URL.
-type Recording = {
-  voice_id: string;
-  voice_file_path: string | null;
-  voice_author: string | null;
-  voice_title: string | null;
-  voice_description: string | null;
-  voice_recording_length_seconds: number | null;
-  uploaded_at: string | null;
-  // Short-lived signed URL; null when it could not be generated.
-  audio_url: string | null;
-};
-
-type RecordingsResponse = {
-  ok: boolean;
-  recordings: Recording[];
-  signed_url_expires_in?: number;
-};
+import { postFormData } from "../../lib/api";
+import {
+  audioFilename,
+  fetchRecordingAudio,
+  fetchRecordings,
+  formatSeconds,
+  formatUploadedAt,
+  recordingTitle,
+  type Recording,
+} from "./recordingData";
 
 const primaryButtonClass =
   "rounded-lg border-0 bg-black px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-50";
 const selectClass =
   "w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-black outline-none transition-colors focus:border-gray-400 disabled:cursor-not-allowed disabled:opacity-50";
-
-// Shown when a row has no voice_title yet (recordings made before the column
-// existed, or saved without a name).
-const FALLBACK_TITLE = "Untitled recording";
-
-function formatSeconds(total: number): string {
-  const minutes = Math.floor(total / 60);
-  const seconds = Math.floor(total % 60);
-  return `${minutes}:${seconds.toString().padStart(2, "0")}`;
-}
-
-function formatUploadedAt(value: string | null): string {
-  if (!value) {
-    return "";
-  }
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return "";
-  }
-  return date.toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
-}
-
-// "recording title" for the dropdown, unique enough to tell rows apart.
-function recordingTitle(recording: Recording): string {
-  return recording.voice_title?.trim() || FALLBACK_TITLE;
-}
-
-// Groq needs a filename whose extension matches the stored audio.
-function audioFilename(recording: Recording): string {
-  const path = (recording.voice_file_path ?? "").toLowerCase();
-  return path.endsWith(".wav") ? "recording.wav" : "recording.mp3";
-}
-
-async function downloadAudio(url: string): Promise<Blob | null> {
-  try {
-    const response = await fetch(url);
-    if (!response.ok) {
-      return null;
-    }
-    return await response.blob();
-  } catch {
-    return null;
-  }
-}
 
 export function TranscribePanel() {
   const { user } = useAuth();
@@ -99,16 +42,18 @@ export function TranscribePanel() {
     let cancelled = false;
     const request = ++recordingsRequestRef.current;
 
-    void getJson<RecordingsResponse>("/api/voice/recordings").then((result) => {
+    void fetchRecordings().then((rows) => {
       if (cancelled || request !== recordingsRequestRef.current) {
         return;
       }
 
-      const rows = result?.ok ? (result.recordings ?? []) : [];
-      setRecordings(rows);
-      if (!result?.ok) {
+      if (rows === null) {
         pushFlash("Unable to load your recordings.", "error");
+        setRecordings((current) => current ?? []);
+        return;
       }
+
+      setRecordings(rows);
       // Keep the current pick when it still exists, otherwise default to the
       // newest recording so the Transcribe button is ready to use.
       setSelectedId((current) =>
@@ -131,35 +76,6 @@ export function TranscribePanel() {
       ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
 
-  // Fetch the audio for a recording, signing a fresh link when the old one
-  // has expired (signed URLs are short-lived).
-  async function fetchRecordingAudio(
-    recording: Recording,
-  ): Promise<Blob | null> {
-    if (recording.audio_url) {
-      const first = await downloadAudio(recording.audio_url);
-      if (first) {
-        return first;
-      }
-    }
-
-    const fresh = await getJson<{ ok: boolean; audio_url?: string | null }>(
-      `/api/voice/recordings/${recording.voice_id}/url`,
-    );
-    if (!fresh?.ok || !fresh.audio_url) {
-      return null;
-    }
-
-    setRecordings((rows) =>
-      (rows ?? []).map((row) =>
-        row.voice_id === recording.voice_id
-          ? { ...row, audio_url: fresh.audio_url ?? null }
-          : row,
-      ),
-    );
-    return downloadAudio(fresh.audio_url);
-  }
-
   // Run Whisper on the selected recording and show the result.
   async function transcribeSelected() {
     const recording = (recordings ?? []).find(
@@ -172,7 +88,19 @@ export function TranscribePanel() {
     setTranscribing(true);
     setTranscript(null);
     try {
-      const audio = await fetchRecordingAudio(recording);
+      // Signed links expire, so a fresh one is signed if the load fails.
+      const audio = await fetchRecordingAudio(
+        recording,
+        (recordingId, url) => {
+          setRecordings((rows) =>
+            (rows ?? []).map((row) =>
+              row.voice_id === recordingId
+                ? { ...row, audio_url: url }
+                : row,
+            ),
+          );
+        },
+      );
       if (!audio) {
         pushFlash(
           "Unable to load that recording's audio. Please try again.",

@@ -7,6 +7,7 @@ auth_bp = Blueprint("auth", __name__)
 contact_bp = Blueprint("contact", __name__)
 voice_bp = Blueprint("voice", __name__)
 bot_bp = Blueprint("bot", __name__)
+pipelines_bp = Blueprint("pipelines", __name__)
 frontend_bp = Blueprint("frontend", __name__)
 
 # Import route modules last so their decorators register against the
@@ -18,4 +19,5 @@ from .authentication import authentication_route  # noqa: E402,F401
 from .contact import contact_route  # noqa: E402,F401
 from .voice import voice_route  # noqa: E402,F401
 from .bot import bot_route  # noqa: E402,F401
+from .pipelines import pipelines_route  # noqa: E402,F401
 from .frontend import frontend_route  # noqa: E402,F401

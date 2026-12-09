@@ -30,7 +30,7 @@ The guiding principle is simple: **the AI understands the question, but Python p
 
 Festre is designed for analysts, founders, and teams who want the speed of conversational tooling without sacrificing trust in their numbers. It is a proprietary product built by **Rover Solutions**.
 
-The platform foundation — accounts, authentication, contact, and the React application shell — is implemented today, along with voice capture, private storage, signed playback, and Whisper transcription. The data-analysis pipeline is under active development.
+The platform foundation — accounts, authentication, contact, and the React application shell — is implemented today, along with voice capture, private storage, signed playback, Whisper transcription, and **Pipelines**: transcription → SQL → dataset query → chart. A fully conversational analysis agent remains under active development.
 
 ## Why Festre
 
@@ -61,23 +61,28 @@ The platform foundation — accounts, authentication, contact, and the React app
   </tr>
   <tr>
     <td><strong>Voice-first questions</strong></td>
-    <td>Speak a question about a dataset and have it transcribed for the analysis engine.</td>
-    <td>🚧 In development</td>
+    <td>Pick a saved recording, transcribe it with Whisper, and use the spoken text as your question.</td>
+    <td>✅ Live</td>
   </tr>
   <tr>
     <td><strong>Dataset uploads</strong></td>
     <td>Bring CSV, Excel, and JSON files; larger files and Parquet are planned for higher tiers.</td>
-    <td>🗺️ Planned</td>
+    <td>✅ Live in Pipelines</td>
+  </tr>
+  <tr>
+    <td><strong>Pipelines</strong></td>
+    <td>Turn a transcription into SQL over an uploaded dataset, run it in Python, and chart the answer.</td>
+    <td>✅ Live</td>
   </tr>
   <tr>
     <td><strong>Verified calculations</strong></td>
     <td>All totals, comparisons, and statistics run in Python against the uploaded data.</td>
-    <td>🚧 Engine in development</td>
+    <td>✅ Live in Pipelines</td>
   </tr>
   <tr>
     <td><strong>Visual answers</strong></td>
     <td>Results are presented as charts, tables, and plain-English summaries.</td>
-    <td>🚧 Chart wiring in progress</td>
+    <td>✅ Live in Pipelines</td>
   </tr>
   <tr>
     <td><strong>History and exports</strong></td>
@@ -145,9 +150,19 @@ The platform foundation — accounts, authentication, contact, and the React app
     <td>🚧 Installed, wiring in progress</td>
   </tr>
   <tr>
+    <td><strong>Frappe Charts</strong></td>
+    <td>Bar, line, area, and pie charts for Pipelines query results.</td>
+    <td>✅ Live</td>
+  </tr>
+  <tr>
+    <td><strong>Groq (Llama)</strong></td>
+    <td>Translates a transcription into read-only SQL for Pipelines; also backs Festre Bot chat.</td>
+    <td>✅ Live</td>
+  </tr>
+  <tr>
     <td><strong>Whisper</strong></td>
     <td>Speech-to-text for voice questions.</td>
-    <td>🚧 In development</td>
+    <td>✅ Live</td>
   </tr>
   <tr>
     <td><strong>pandas · NumPy · SciPy · statsmodels</strong></td>
@@ -170,7 +185,7 @@ The platform foundation — accounts, authentication, contact, and the React app
   </tr>
   <tr>
     <td><strong>Frontend</strong></td>
-    <td>React 19 · TypeScript · Vite 8 · Tailwind CSS 4 · React Router 7 · Recharts · oxlint</td>
+    <td>React 19 · TypeScript · Vite 8 · Tailwind CSS 4 · React Router 7 · Recharts · Frappe Charts · oxlint</td>
   </tr>
   <tr>
     <td><strong>Backend</strong></td>
@@ -219,11 +234,13 @@ Flask application (Gunicorn in production)
         └── Resend ──────────────▶ verification-code email
 ```
 
-The analysis pipeline is being built on the same backend:
+The analysis pipeline runs on the same backend and ships today as **Pipelines**:
 
 ```text
-Voice ──▶ Whisper (speech-to-text) ──▶ Analysis agent ──▶ Python computes ──▶ Chart + table + summary
+Recording ──▶ Whisper (speech-to-text) ──▶ Llama writes SQL ──▶ Python runs it (SQLite) ──▶ Chart + table + summary
 ```
+
+A fully conversational agent that plans its own analyses is under active development.
 
 ## Pages
 
@@ -290,6 +307,62 @@ data questions, backed by Groq chat completions.
 
 The `Festre Bot Files` bucket allows `text/csv`, XLSX, XLS,
 `application/x-sqlite3`, `application/x-sql` and Parquet MIME types.
+
+## Pipelines
+
+The **Pipelines** item in the sidebar turns a saved recording's transcription
+into a real query over an uploaded dataset, then charts the answer. This is
+where the guiding principle becomes concrete: **Llama writes the SQL, Python
+runs it.** The model never does arithmetic.
+
+### How it works
+
+1. **Pick a recording.** The dropdown lists the account's `Festre Voice` rows
+   by `voice_title`. *Load transcription* fetches the audio through a
+   short-lived signed URL (signing a fresh one if the link expired), sends it
+   to Whisper, and shows the result as pretty-printed JSON in a small box.
+2. **Attach a dataset.** CSV, Excel (`.xlsx` / `.xls`) or JSON, up to the
+   16 MB request cap. The backend parses it in Python and the panel shows the
+   column names with their inferred SQLite types plus the row count.
+3. **Transform.** The option menu at the bottom of the panel chooses the
+   output: **SQL + summary** (default), **SQL only**, or **Summary only**.
+   Llama sees the dataset's columns, types, a few sample values, and the
+   transcription — never the full data — and returns the statement plus two
+   plain-English explanations: what the statement does, and what the result
+   will be.
+4. **Run.** Python loads the file into an in-memory SQLite database and
+   executes the statement. Results come back as a scrollable table (max 500
+   rows, flagged when truncated), a CSV download, and a Frappe chart with a
+   bar / line / area / pie switcher.
+
+### Safety
+
+- Only `SELECT` and `WITH` statements are accepted (`_is_select` in
+  `pipelines_route.py`); anything else is rejected before the UI offers to run
+  it.
+- The SQLite connection is opened with `PRAGMA query_only = ON` after the
+  data is loaded, so even a statement that slipped past the check cannot
+  write, attach files, or drop tables.
+- Datasets are parsed per request and held in memory only — nothing is
+  stored, and each request works on its own fresh copy.
+- Transcriptions are trimmed to 12,000 characters and explanations to 800, so
+  a runaway response cannot flood the UI.
+
+| Endpoint | Method | Notes |
+|---|---|---|
+| `/api/pipelines/schema` | POST | Signed in · 30/min · dataset → column list, row count, 5-row preview |
+| `/api/pipelines/transform` | POST | Signed in · 10/min · transcript + dataset + mode → `sql` / `summary` / `result` |
+| `/api/pipelines/query` | POST | Signed in · 30/min · SQL + dataset → result columns and rows (max 500) |
+
+**Model:** `PIPELINES_MODEL` (default `llama-3.3-70b-versatile`), with the same
+automatic fallback as Festre Bot — if Groq does not expose the model for the
+key, the route switches to `PIPELINES_FALLBACK_MODEL` (default
+`openai/gpt-oss-120b`) and remembers the choice. **Key:** `GROQ_API_KEY_LLAMA`,
+falling back to `GROQ_API_KEY`.
+
+**Frontend:** `display/src/components/pipelines/PipelinesPanel.tsx`, with the
+recording/audio helpers shared with the Transcribe panel in
+`display/src/components/voice/recordingData.ts`.
 
 ## Getting started
 
@@ -377,9 +450,11 @@ npm run build
     <tr><td><code>SMTP_USER</code> / <code>SMTP_PASSWORD</code></td><td>SMTP login. <code>SMTP_USER</code> also becomes the default From address.</td></tr>
     <tr><td><code>SMTP_USE_TLS</code></td><td>Use STARTTLS; defaults to <code>true</code>.</td></tr>
     <tr><td><code>GROQ_API_KEY_WHISPER</code></td><td>Groq key used by Whisper transcription.</td></tr>
-    <tr><td><code>GROQ_API_KEY_LLAMA</code></td><td>Groq key used by Festre Bot chat completions.</td></tr>
+    <tr><td><code>GROQ_API_KEY_LLAMA</code></td><td>Groq key used by Festre Bot chat and Pipelines SQL generation (Pipelines also accepts <code>GROQ_API_KEY</code>).</td></tr>
     <tr><td><code>BOT_MODEL</code></td><td>Optional Groq chat model for Festre Bot; defaults to <code>llama-3.3-70b-versatile</code>.</td></tr>
     <tr><td><code>BOT_FALLBACK_MODEL</code></td><td>Fallback model used when <code>BOT_MODEL</code> is unavailable.</td></tr>
+    <tr><td><code>PIPELINES_MODEL</code></td><td>Optional Groq chat model for Pipelines SQL generation; defaults to <code>llama-3.3-70b-versatile</code>.</td></tr>
+    <tr><td><code>PIPELINES_FALLBACK_MODEL</code></td><td>Fallback model used when <code>PIPELINES_MODEL</code> is unavailable; defaults to <code>openai/gpt-oss-120b</code>.</td></tr>
     <tr><td><code>WHISPER_LANGUAGE</code></td><td>Optional transcription language; defaults to <code>en</code>.</td></tr>
     <tr><td><code>VOICE_STORAGE_QUOTA_MB</code></td><td>Free voice storage per account, in MB; defaults to <code>50</code>.</td></tr>
     <tr><td><code>VOICE_SIGNED_URL_TTL_SECONDS</code></td><td>Lifetime of voice playback links, in seconds; defaults to <code>3600</code>.</td></tr>

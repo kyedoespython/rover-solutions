@@ -3,11 +3,12 @@ import { useState } from "react";
 import logo from "../../assets/icons/festre_logo_black_white.svg";
 import { BotPanel } from "../../components/bot/BotPanel";
 import { HomeNavigation } from "../../components/navigation/HomeNavigation";
+import { PipelinesPanel } from "../../components/pipelines/PipelinesPanel";
 import { TranscribePanel } from "../../components/voice/TranscribePanel";
 import { VoicePanel } from "../../components/voice/VoicePanel";
 
 // The white content box shows one section at a time.
-type HomeSection = "voice" | "transcribe" | "bot";
+type HomeSection = "voice" | "transcribe" | "bot" | "pipelines";
 
 function sectionClass(active: boolean): string {
   return [
@@ -68,6 +69,14 @@ export default function HomePage() {
                   >
                     Festre Bot
                   </button>
+                  <button
+                    type="button"
+                    aria-current={section === "pipelines" ? "page" : undefined}
+                    onClick={() => setSection("pipelines")}
+                    className={sectionClass(section === "pipelines")}
+                  >
+                    Pipelines
+                  </button>
                 </div>
               </nav>
 
@@ -77,6 +86,8 @@ export default function HomePage() {
                   <VoicePanel />
                 ) : section === "transcribe" ? (
                   <TranscribePanel />
+                ) : section === "pipelines" ? (
+                  <PipelinesPanel />
                 ) : (
                   <BotPanel />
                 )}
