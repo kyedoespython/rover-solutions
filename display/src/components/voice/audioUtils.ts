@@ -16,6 +16,19 @@ export async function decodeAudioBlob(blob: Blob): Promise<AudioBuffer> {
   return getAudioContext().decodeAudioData(arrayBuffer);
 }
 
+// Resample to mono 16 kHz, the format the server stores. This keeps the WAV
+// upload small enough for long recordings without changing what users hear.
+export async function resampleToMono16k(buffer: AudioBuffer): Promise<AudioBuffer> {
+  const targetRate = 16000;
+  const frames = Math.max(1, Math.ceil(buffer.duration * targetRate));
+  const context = new OfflineAudioContext(1, frames, targetRate);
+  const source = context.createBufferSource();
+  source.buffer = buffer;
+  source.connect(context.destination);
+  source.start();
+  return context.startRendering();
+}
+
 // Encode an AudioBuffer as a 16-bit PCM WAV file (Blob).
 export function encodeWav(buffer: AudioBuffer): Blob {
   const numChannels = Math.min(2, buffer.numberOfChannels);

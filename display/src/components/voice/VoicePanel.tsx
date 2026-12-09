@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { useAuth } from "../../contexts/auth";
 import { useFlash } from "../../contexts/flash";
 import { deleteJson, getJson, postFormData } from "../../lib/api";
-import { cutSection, decodeAudioBlob, encodeWav } from "./audioUtils";
+import { cutSection, decodeAudioBlob, encodeWav, resampleToMono16k } from "./audioUtils";
 import { MicrophoneAccessDialog } from "./MicrophoneAccessDialog";
 import { UPLOAD_FORMATS, fileExtension } from "./uploadFormats";
 
@@ -222,8 +222,9 @@ export function VoicePanel() {
   function stopRecording() {
     const recorder = mediaRecorderRef.current;
     if (recorder && recorder.state !== "inactive") {
+      // Stop the recorder only. Releasing the microphone tracks here can cut
+      // off the final `dataavailable` chunk, leaving us with an empty blob.
       recorder.stop();
-      recorder.stream.getTracks().forEach((track) => track.stop());
     }
   }
 
@@ -233,24 +234,45 @@ export function VoicePanel() {
       timerRef.current = null;
     }
 
-    const mimeType = mediaRecorderRef.current?.mimeType || "audio/webm";
+    const recorder = mediaRecorderRef.current;
+    // Release the microphone only after the recorder has flushed its data.
+    recorder?.stream.getTracks().forEach((track) => track.stop());
+
+    const mimeType = recorder?.mimeType || "audio/webm";
     const rawBlob = new Blob(chunksRef.current, { type: mimeType });
+
+    if (rawBlob.size === 0) {
+      setStatus("idle");
+      pushFlash("That recording came through empty. Please try again.", "error");
+      return;
+    }
+
+    let finalized: Blob;
+    let filename: string;
 
     try {
       const buffer = await decodeAudioBlob(rawBlob);
       bufferRef.current = buffer;
       setDuration(buffer.duration);
-      const wavBlob = encodeWav(buffer);
-      setAudioBlob(wavBlob);
-      setAudioUrl(URL.createObjectURL(wavBlob));
+      const mono = await resampleToMono16k(buffer);
+      finalized = encodeWav(mono);
+      filename = "recording.wav";
     } catch {
-      // Fall back to the raw recording if decoding/encoding fails.
+      // Fall back to the raw recording (webm/mp4); the server transcodes it.
       bufferRef.current = null;
-      setAudioBlob(rawBlob);
-      setAudioUrl(URL.createObjectURL(rawBlob));
+      finalized = rawBlob;
+      filename = "recording.mp3";
     }
 
+    setAudioBlob(finalized);
+    setAudioUrl(URL.createObjectURL(finalized));
     setStatus("ready");
+
+    // Persist immediately so the recording is in the library (and playable
+    // later from any device) without an extra Save step.
+    if (user) {
+      await uploadAudio(finalized, filename);
+    }
   }
 
   function togglePlayback() {
@@ -271,8 +293,9 @@ export function VoicePanel() {
     }
     const url = URL.createObjectURL(audioBlob);
     const link = document.createElement("a");
+    const extension = audioBlob.type === "audio/wav" ? "wav" : "webm";
     link.href = url;
-    link.download = `recording-${Date.now()}.wav`;
+    link.download = `recording-${Date.now()}.${extension}`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -357,7 +380,9 @@ export function VoicePanel() {
     }
     setSaving(true);
     try {
-      await uploadAudio(audioBlob, "recording.wav");
+      const filename =
+        audioBlob.type === "audio/wav" ? "recording.wav" : "recording.mp3";
+      await uploadAudio(audioBlob, filename);
     } finally {
       setSaving(false);
     }
@@ -665,6 +690,12 @@ export function VoicePanel() {
             onPlay={() => setIsPlaying(true)}
             onPause={() => setIsPlaying(false)}
             onEnded={() => setIsPlaying(false)}
+            onLoadedMetadata={() => {
+              const player = audioRef.current;
+              if (player && Number.isFinite(player.duration)) {
+                setDuration(player.duration);
+              }
+            }}
           />
 
           <p className="text-xs text-gray-500">Length {formatSeconds(duration)}</p>
@@ -694,7 +725,7 @@ export function VoicePanel() {
             >
               {transcribing ? "Transcribing…" : "Transcribe"}
             </button>
-            <button type="button" onClick={() => void deleteRecording()} className={secondaryButtonClass}>
+            <button type="button" onClick={() => void deleteRecording()} disabled={saving || uploading} className={secondaryButtonClass}>
               {saved ? "Delete" : "Discard"}
             </button>
           </div>
