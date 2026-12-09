@@ -1,6 +1,7 @@
 // Root component: wires the router, global providers, and page routes together.
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 
+import { ErrorBoundary } from "./components/feedback/ErrorBoundary";
 import { AuthProvider } from "./contexts/AuthProvider";
 import { FlashProvider } from "./contexts/FlashProvider";
 import { ThemeProvider } from "./contexts/ThemeProvider";
@@ -16,8 +17,9 @@ function App() {
   return (
     // Theme wraps the router so every page reads the same appearance.
     <ThemeProvider>
-      {/* BrowserRouter keeps the address bar in sync with the active page. */}
-      <BrowserRouter>
+      <ErrorBoundary>
+        {/* BrowserRouter keeps the address bar in sync with the active page. */}
+        <BrowserRouter>
         {/* Auth wraps flash state so any page can read the user and show messages. */}
         <AuthProvider>
           <FlashProvider>
@@ -34,7 +36,8 @@ function App() {
             </Routes>
           </FlashProvider>
         </AuthProvider>
-      </BrowserRouter>
+        </BrowserRouter>
+      </ErrorBoundary>
     </ThemeProvider>
   );
 }

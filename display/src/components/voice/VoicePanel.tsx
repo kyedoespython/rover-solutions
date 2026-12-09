@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { useAuth } from "../../contexts/auth";
 import { useFlash } from "../../contexts/flash";
 import { deleteJson, getJson, postFormData } from "../../lib/api";
-import { decodeAudioBlob, encodeWav, resampleToMono16k } from "./audioUtils";
+import { decodeAudioBlob, encodeWavMono16k } from "./audioUtils";
 import { MicrophoneAccessDialog } from "./MicrophoneAccessDialog";
 import { UPLOAD_FORMATS, fileExtension } from "./uploadFormats";
 
@@ -109,6 +109,9 @@ export function VoicePanel() {
   const timerRef = useRef<number | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  // Monotonic request ids so an older fetch can never overwrite newer data.
+  const storageRequestRef = useRef(0);
+  const recordingsRequestRef = useRef(0);
 
   // Revoke object URLs when the component unmounts.
   useEffect(() => {
@@ -142,16 +145,23 @@ export function VoicePanel() {
     }
 
     let cancelled = false;
+    const storageRequest = ++storageRequestRef.current;
+    const recordingsRequest = ++recordingsRequestRef.current;
 
     void getJson<StorageSummary>("/api/voice/storage").then((summary) => {
-      if (!cancelled) {
+      if (!cancelled && storageRequest === storageRequestRef.current) {
         setStorage(summary?.ok ? summary : null);
       }
     });
 
     void getJson<RecordingsResponse>("/api/voice/recordings").then((result) => {
-      if (!cancelled) {
-        setRecordings(result?.ok ? (result.recordings ?? []) : []);
+      if (!cancelled && recordingsRequest === recordingsRequestRef.current) {
+        if (result?.ok) {
+          setRecordings(result.recordings ?? []);
+        } else {
+          // A failed initial load should not leave the list stuck on "loading".
+          setRecordings((rows) => rows ?? []);
+        }
       }
     });
 
@@ -244,12 +254,13 @@ export function VoicePanel() {
 
     let finalized: Blob;
     let filename: string;
+    let durationSeconds: number | undefined;
 
     try {
       const buffer = await decodeAudioBlob(rawBlob);
+      durationSeconds = buffer.duration;
       setDuration(buffer.duration);
-      const mono = await resampleToMono16k(buffer);
-      finalized = encodeWav(mono);
+      finalized = encodeWavMono16k(buffer);
       filename = "recording.wav";
     } catch {
       // Fall back to the raw recording (webm/mp4); the server transcodes it.
@@ -264,7 +275,7 @@ export function VoicePanel() {
     // Persist immediately so the recording is in the library (and playable
     // later from any device) without an extra Save step.
     if (user) {
-      await uploadAudio(finalized, filename);
+      await uploadAudio(finalized, filename, durationSeconds);
     }
   }
 
@@ -299,7 +310,11 @@ export function VoicePanel() {
     if (!user) {
       return;
     }
+    const request = ++storageRequestRef.current;
     const summary = await getJson<StorageSummary>("/api/voice/storage");
+    if (request !== storageRequestRef.current) {
+      return;
+    }
     setStorage(summary?.ok ? summary : null);
   }
 
@@ -307,8 +322,17 @@ export function VoicePanel() {
     if (!user) {
       return;
     }
+    const request = ++recordingsRequestRef.current;
     const result = await getJson<RecordingsResponse>("/api/voice/recordings");
-    setRecordings(result?.ok ? (result.recordings ?? []) : []);
+    if (request !== recordingsRequestRef.current) {
+      return;
+    }
+    if (result?.ok) {
+      setRecordings(result.recordings ?? []);
+    } else {
+      // Keep whatever we already have instead of blanking the list.
+      setRecordings((rows) => rows ?? []);
+    }
   }
 
   // Signed links expire, so fetch a fresh one when a player fails to load.
@@ -328,7 +352,11 @@ export function VoicePanel() {
   }
 
   // Uploads go through /api/voice/upload, which compresses and stores the audio.
-  async function uploadAudio(file: Blob, filename: string) {
+  async function uploadAudio(
+    file: Blob,
+    filename: string,
+    durationSeconds?: number,
+  ) {
     if (!user) {
       pushFlash("Sign in to upload recordings.", "error");
       return;
@@ -346,6 +374,32 @@ export function VoicePanel() {
 
       if (result.ok) {
         setSavedRecordingId(result.recording_id ?? null);
+
+        // Show the recording in the list immediately, so the user never needs
+        // to refresh the page to see or play back what they just recorded.
+        if (result.recording_id) {
+          const optimistic: Recording = {
+            voice_id: result.recording_id,
+            voice_file_path: result.voice_file_path ?? null,
+            voice_author: user.username,
+            voice_description: null,
+            voice_recording_length_seconds:
+              durationSeconds != null
+                ? Math.round(durationSeconds)
+                : duration > 0
+                  ? Math.round(duration)
+                  : null,
+            uploaded_at: new Date().toISOString(),
+            audio_url: result.audio_url ?? null,
+          };
+          setRecordings((rows) => [
+            optimistic,
+            ...(rows ?? []).filter(
+              (row) => row.voice_id !== optimistic.voice_id,
+            ),
+          ]);
+        }
+
         if (result.storage) {
           setStorage(result.storage);
         } else {
@@ -375,7 +429,7 @@ export function VoicePanel() {
     try {
       const filename =
         audioBlob.type === "audio/wav" ? "recording.wav" : "recording.mp3";
-      await uploadAudio(audioBlob, filename);
+      await uploadAudio(audioBlob, filename, duration);
     } finally {
       setSaving(false);
     }
