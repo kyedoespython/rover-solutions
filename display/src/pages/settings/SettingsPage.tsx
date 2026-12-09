@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 
 import { buttonClass, headingClass } from "../../components/forms/authStyles";
-import { AuthNavigation } from "../../components/navigation/AuthNavigation";
+import { HomeNavigation } from "../../components/navigation/HomeNavigation";
 import { useAuth } from "../../contexts/auth";
 import { useFlash } from "../../contexts/flash";
 import { useTheme } from "../../contexts/theme";
@@ -18,7 +18,7 @@ export default function SettingsPage() {
   if (loading) {
     return (
       <div className="flex min-h-viewport flex-col bg-black font-sans leading-normal text-white">
-        <AuthNavigation />
+        <HomeNavigation />
         <main className="m-auto w-full max-w-[560px] px-6 py-12 text-center sm:px-10 sm:py-14">
           <p className="text-white/60">Loading your settings…</p>
         </main>
@@ -102,7 +102,7 @@ export default function SettingsPage() {
 
   return (
     <div className="flex min-h-viewport flex-col bg-black font-sans leading-normal text-white">
-      <AuthNavigation />
+      <HomeNavigation />
 
       <main className="m-auto w-full max-w-[560px] px-6 py-12 text-left sm:px-10 sm:py-14">
         <h1 className={headingClass}>Settings</h1>

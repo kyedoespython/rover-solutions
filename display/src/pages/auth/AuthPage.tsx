@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { buttonClass, headingClass, inputClass, subtitleClass } from "../../components/forms/authStyles";
-import { AuthNavigation } from "../../components/navigation/AuthNavigation";
+import { HomeNavigation } from "../../components/navigation/HomeNavigation";
 import { useAuth } from "../../contexts/auth";
 import { useFlash } from "../../contexts/flash";
 import { postForm } from "../../lib/api";
@@ -195,7 +195,7 @@ export default function AuthPage() {
 
   return (
     <div className="flex min-h-viewport flex-col bg-black font-sans leading-normal text-white">
-      <AuthNavigation />
+      <HomeNavigation />
 
       <main className="m-auto w-full max-w-[420px] px-6 py-12 text-center sm:px-10 sm:py-14">
         {/* Three states: still loading, signed in (profile + logout), or signed out (code forms). */}
