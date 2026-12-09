@@ -15,7 +15,11 @@ SUBJECT_MAX_LENGTH = 200
 MESSAGE_MAX_LENGTH = 5000
 
 
-@contact_bp.route("/contact", methods=["POST"])
+# --- Routes ----------------------------------------------------------------
+
+
+# Store a contact message, signed in or anonymous.
+@contact_bp.post("/contact")
 @limiter.limit("5 per hour", methods=["POST"])
 def handle_contact():
     subject = (request.form.get("subject") or "").strip()

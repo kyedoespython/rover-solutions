@@ -10,8 +10,12 @@ def _dist_dir() -> str:
     return current_app.config["FRONTEND_DIST_DIR"]
 
 
-@frontend_bp.route("/", defaults={"path": ""})
-@frontend_bp.route("/<path:path>")
+# --- Routes ----------------------------------------------------------------
+
+
+# Serve the built React app, falling back to index.html for client routes.
+@frontend_bp.get("/", defaults={"path": ""})
+@frontend_bp.get("/<path:path>")
 def serve_frontend(path: str):
     dist_dir = _dist_dir()
 

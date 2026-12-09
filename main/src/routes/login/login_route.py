@@ -21,7 +21,11 @@ def _is_safe_next_url(target):
     )
 
 
-@login_bp.route("/login", methods=["POST"])
+# --- Routes ----------------------------------------------------------------
+
+
+# Sign in with email and password.
+@login_bp.post("/login")
 @limiter.limit("10 per minute", methods=["POST"])
 def handle_login():
     if current_user.is_authenticated:

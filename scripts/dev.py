@@ -1,10 +1,9 @@
-"""Run the Flask API and the Vite dev server together.
-
-Usage:
-    python scripts/dev.py
-
-Both servers share this console. Press Ctrl+C to stop both.
-"""
+# Run the Flask API and the Vite dev server together.
+#
+# Usage:
+#     python scripts/dev.py
+#
+# Both servers share this console. Press Ctrl+C to stop both.
 
 import os
 import shutil

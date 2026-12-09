@@ -1,10 +1,9 @@
-"""Flask application factory.
-
-create_app() stays linear: pick a config, wire up sessions and extensions,
-add security headers, register handlers and blueprints, return the app.
-Anything with its own logic (Redis fail-closed behaviour, hint wording)
-lives in a small helper below.
-"""
+# Flask application factory.
+#
+# create_app() stays linear: pick a config, wire up sessions and extensions,
+# add security headers, register handlers and blueprints, return the app.
+# Anything with its own logic (Redis fail-closed behaviour, hint wording)
+# lives in a small helper below.
 
 import os
 
@@ -71,8 +70,8 @@ _API_BLUEPRINTS = (
 )
 
 
+# Explain the likely fix for an unreachable or malformed Redis URL.
 def _redis_hint() -> str:
-    """Explain the likely fix for an unreachable or malformed Redis URL."""
     if redis_error and redis_error.startswith("ValueError"):
         return (
             "REDIS_URL is not a valid redis:// URL - it looks like a bare "
@@ -94,9 +93,9 @@ def _redis_hint() -> str:
     )
 
 
+# Use Redis-backed sessions: fail closed in production, fall back to
+# filesystem sessions in development when Redis isn't running.
 def _configure_sessions(app: Flask, *, production: bool) -> None:
-    """Use Redis-backed sessions: fail closed in production, fall back to
-    filesystem sessions in development when Redis isn't running."""
     app.config["SESSION_REDIS"] = redis_client
     if redis_available or app.config.get("SESSION_TYPE", "").lower() != "redis":
         return

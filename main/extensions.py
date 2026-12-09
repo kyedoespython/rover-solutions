@@ -20,16 +20,14 @@ logger = logging.getLogger(__name__)
 login_manager = LoginManager()
 
 # Redis backs both the server-side sessions and the rate-limit counters.
+#
+# Repair common dashboard paste mistakes in REDIS_URL. Full URLs pass through
+# (after trimming whitespace/surrounding quotes), as do scheme-less forms that
+# still identify a host: "red-...:6379", "red-...", "host:6379", or
+# "user:pass@host:port". A bare password/api-key contains no host to connect
+# to, so it is left as-is: redis.from_url rejects it and the production error
+# explains that the full connection string is required.
 def _normalize_redis_url(raw: str) -> str:
-    """Repair common dashboard paste mistakes in REDIS_URL.
-
-    Full URLs pass through (after trimming whitespace/surrounding quotes),
-    as do scheme-less forms that still identify a host: "red-...:6379",
-    "red-...", "host:6379", or "user:pass@host:port". A bare
-    password/api-key contains no host to connect to, so it is left as-is:
-    redis.from_url rejects it and the production error explains that the
-    full connection string is required.
-    """
     value = raw.strip().strip("\"'").strip()
     # Extract the URL itself if the paste carried a label/prose around it
     # (e.g. "Internal Connection String: redis://red-...:6379").
@@ -58,8 +56,8 @@ redis_url = _normalize_redis_url(
 )
 
 
+# scheme://host:port only - never surface credentials in logs or errors.
 def _redacted_redis_url(url: str) -> str:
-    """scheme://host:port only - never surface credentials in logs or errors."""
     try:
         parts = urlsplit(url)
         return f"{parts.scheme or 'redis'}://{parts.hostname or '?'}:{parts.port or 6379}"

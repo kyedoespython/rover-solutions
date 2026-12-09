@@ -13,7 +13,11 @@ from main.src.services.user_services import (
 )
 
 
-@signup_bp.route("/signup", methods=["POST"])
+# --- Routes ----------------------------------------------------------------
+
+
+# Create an account and let this browser request its first auth code.
+@signup_bp.post("/signup")
 @limiter.limit("5 per hour", methods=["POST"])
 def handle_signup():
     data, errors = validate_signup_form(request.form)

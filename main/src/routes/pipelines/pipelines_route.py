@@ -1,12 +1,11 @@
-"""Pipelines: turn a recording's transcription into SQL over a dataset.
-
-The user picks a saved recording, loads its transcription as JSON, uploads a
-dataset (CSV/Excel/JSON) and chooses how the transcription should be
-transformed. Llama translates the transcription into SQLite SQL for that
-dataset's columns; Python then loads the file into an in-memory SQLite
-database and runs the statement, so every number the UI shows comes from a
-real query -- the model only ever writes the SQL, never the arithmetic.
-"""
+# Pipelines: turn a recording's transcription into SQL over a dataset.
+#
+# The user picks a saved recording, loads its transcription as JSON, uploads a
+# dataset (CSV/Excel/JSON) and chooses how the transcription should be
+# transformed. The model translates the transcription into SQLite SQL for that
+# dataset's columns; Python then loads the file into an in-memory SQLite
+# database and runs the statement, so every number the UI shows comes from a
+# real query. The model only ever writes the SQL, never the arithmetic.
 
 import csv
 import io
@@ -18,10 +17,10 @@ import sqlite3
 from datetime import date, datetime
 
 from flask import current_app, jsonify, request, send_file
-from flask_login import current_user
 
 from main.extensions import limiter
 from main.src.routes import pipelines_bp
+from main.src.routes.common import file_extension, require_login
 from main.src.services import kaggle_service
 
 # The single table the generated SQL is allowed to read from.
@@ -92,23 +91,9 @@ back (which columns, one row per what, and any ordering).
 as "" and explain why in "summary"."""
 
 
+# Raised when a file cannot be read as a table of rows.
 class DatasetError(Exception):
-    """The uploaded file could not be read as a table of rows."""
-
-
-def _require_login():
-    # JSON APIs must not redirect to the login page, so answer with 401 here
-    # rather than using @login_required.
-    if not current_user.is_authenticated:
-        return jsonify(ok=False, errors=["You must be logged in."]), 401
-    return None
-
-
-def _file_extension(filename: str) -> str:
-    name = (filename or "").strip().lower()
-    if "." not in name:
-        return ""
-    return "." + name.rsplit(".", 1)[-1]
+    pass
 
 
 def _pipelines_client():
@@ -128,8 +113,8 @@ def _pipelines_client():
     return groq.Groq(api_key=api_key)
 
 
+# Run a completion with the preferred model, falling back once if needed.
 def _create_completion(client, messages):
-    """Run a completion with the preferred model, falling back once if needed."""
     global _active_model
 
     try:
@@ -196,8 +181,8 @@ def _read_json(raw: bytes) -> list[dict]:
     return rows
 
 
+# Turn a header row plus data rows into records keyed by header name.
 def _grid_to_rows(header, body) -> list[dict]:
-    """Turn a header row plus data rows into records keyed by header name."""
     names = [
         str(name).strip() if name is not None else ""
         for name in header
@@ -263,8 +248,8 @@ def _read_rows(extension: str, raw: bytes) -> list[dict]:
     )
 
 
+# Map raw record keys onto short, unique SQLite column names.
 def _clean_columns(raw_keys) -> tuple[list[str], dict]:
-    """Map raw record keys onto short, unique SQLite column names."""
     columns = []
     mapping = {}
     used = set()
@@ -283,8 +268,8 @@ def _clean_columns(raw_keys) -> tuple[list[str], dict]:
     return columns, mapping
 
 
+# Normalise one cell into a type SQLite and JSON both understand.
 def _coerce_cell(value):
-    """Normalise one cell into a type SQLite and JSON both understand."""
     if value is None:
         return None
     if isinstance(value, bool):
@@ -331,9 +316,9 @@ def _infer_type(values) -> str:
     return "TEXT"
 
 
+# Parse an uploaded file into (columns, sqlite types, coerced rows).
 def _load_dataset(upload) -> tuple[list[str], list[str], list[dict]]:
-    """Parse an uploaded file into (columns, sqlite types, coerced rows)."""
-    extension = _file_extension(upload.filename)
+    extension = file_extension(upload.filename)
     if extension not in DATASET_FORMATS:
         raise DatasetError(
             f"Upload a {' / '.join(DATASET_FORMATS)} dataset "
@@ -378,8 +363,8 @@ def _load_dataset(upload) -> tuple[list[str], list[str], list[dict]]:
     return columns, types, prepared
 
 
+# Make one SQLite result value safe to serialise.
 def _json_cell(value):
-    """Make one SQLite result value safe to serialise."""
     if isinstance(value, (bytes, bytearray)):
         return bytes(value).decode("utf-8", errors="replace")
     if isinstance(value, float) and not math.isfinite(value):
@@ -392,8 +377,8 @@ def _json_cell(value):
 # --- SQL generation and execution -----------------------------------------
 
 
+# Describe the dataset for the model: shape, types and sample values.
 def _dataset_prompt(columns, types, rows) -> str:
-    """Describe the dataset for the model: shape, types and sample values."""
     lines = [f'Table "{TABLE_NAME}" with {len(rows)} rows.', "Columns:"]
 
     for name, sql_type in zip(columns, types):
@@ -431,15 +416,15 @@ def _user_prompt(mode, columns, types, rows, transcript) -> str:
     )
 
 
+# True when the statement is a read-only SELECT (or a CTE).
 def _is_select(sql: str) -> bool:
-    """True when the statement is a read-only SELECT (or a CTE)."""
     stripped = re.sub(r"/\*.*?\*/", " ", sql, flags=re.S)
     stripped = re.sub(r"--[^\n]*", " ", stripped).strip()
     return bool(re.match(r"^(SELECT|WITH)\b", stripped, flags=re.I))
 
 
+# Pull the JSON object out of a model response, fences or not.
 def _parse_json_object(text: str) -> dict:
-    """Pull the JSON object out of a model response, fences or not."""
     cleaned = (text or "").strip()
     cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned, flags=re.I)
     cleaned = re.sub(r"\s*```$", "", cleaned)
@@ -473,11 +458,11 @@ def _create_table(connection, columns, types, rows) -> None:
 # --- Routes ----------------------------------------------------------------
 
 
+# Describe an uploaded dataset so the UI can show what it contains.
 @pipelines_bp.post("/pipelines/schema")
 @limiter.limit("30 per minute", methods=["POST"])
 def dataset_schema():
-    """Describe an uploaded dataset so the UI can show what it contains."""
-    denied = _require_login()
+    denied = require_login()
     if denied:
         return denied
 
@@ -505,11 +490,11 @@ def dataset_schema():
     )
 
 
+# Search Kaggle datasets for the dataset picker.
 @pipelines_bp.post("/pipelines/kaggle/search")
 @limiter.limit("20 per minute", methods=["POST"])
 def kaggle_search():
-    """Search Kaggle datasets for the dataset picker."""
-    denied = _require_login()
+    denied = require_login()
     if denied:
         return denied
 
@@ -524,11 +509,11 @@ def kaggle_search():
     return jsonify(ok=True, datasets=datasets)
 
 
+# Download one usable file from a Kaggle dataset and return it.
 @pipelines_bp.post("/pipelines/kaggle/import")
 @limiter.limit("6 per minute", methods=["POST"])
 def kaggle_import():
-    """Download one usable file from a Kaggle dataset and return it."""
-    denied = _require_login()
+    denied = require_login()
     if denied:
         return denied
 
@@ -552,11 +537,11 @@ def kaggle_import():
     return response
 
 
+# Turn a transcription into SQL and/or an explanation for the dataset.
 @pipelines_bp.post("/pipelines/transform")
 @limiter.limit("10 per minute", methods=["POST"])
 def transform_transcription():
-    """Turn a transcription into SQL and/or an explanation for the dataset."""
-    denied = _require_login()
+    denied = require_login()
     if denied:
         return denied
 
@@ -661,11 +646,11 @@ def transform_transcription():
     )
 
 
+# Run a SELECT against an in-memory copy of the uploaded dataset.
 @pipelines_bp.post("/pipelines/query")
 @limiter.limit("30 per minute", methods=["POST"])
 def run_query():
-    """Run a SELECT against an in-memory copy of the uploaded dataset."""
-    denied = _require_login()
+    denied = require_login()
     if denied:
         return denied
 

@@ -1,10 +1,9 @@
-"""HTML and plain-text templates for transactional emails.
-
-The HTML deliberately uses tables and inline styles (rather than modern layout
-CSS) because email clients such as Gmail, Outlook and Apple Mail strip <style>
-blocks and do not support flex/grid. Everything is inline so the message renders
-the same way in the inbox.
-"""
+# HTML and plain-text templates for transactional emails.
+#
+# The HTML deliberately uses tables and inline styles (rather than modern layout
+# CSS) because email clients such as Gmail, Outlook and Apple Mail strip <style>
+# blocks and do not support flex/grid. Everything is inline so the message
+# renders the same way in the inbox.
 
 from string import Template
 
@@ -114,8 +113,8 @@ _AUTH_CODE_HTML = Template(
 )
 
 
+# Return (subject, plain text, HTML) for an auth-code email.
 def auth_code_email(code: str, minutes: int) -> tuple[str, str, str]:
-    """Return (subject, plain text, HTML) for an auth-code email."""
     values = {
         "code": code,
         "minutes": minutes,

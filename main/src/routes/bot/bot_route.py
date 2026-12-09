@@ -1,9 +1,8 @@
-"""Festre Bot: file-aware chat assistant backed by Groq Llama.
-
-Uploaded datasets live in the private "Festre Bot Files" bucket. The chat route
-downloads the selected file, builds a compact text preview (CSV, Excel, SQL,
-SQLite or Parquet) and passes it to Llama as context.
-"""
+# Festre Bot: file-aware chat assistant backed by Groq chat completions.
+#
+# Uploaded datasets live in the private "Festre Bot Files" bucket. The chat
+# route downloads the selected file, builds a compact text preview (CSV, Excel,
+# SQL, SQLite or Parquet) and passes it to the model as context.
 
 import csv
 import io
@@ -18,6 +17,7 @@ from flask_login import current_user
 
 from main.extensions import get_supabase_client, limiter
 from main.src.routes import bot_bp
+from main.src.routes.common import file_extension, require_login
 from main.src.services import kaggle_service
 
 BOT_BUCKET = "Festre Bot Files"
@@ -61,17 +61,7 @@ files. Be concise, practical and friendly.
   and briefly."""
 
 
-def _require_login():
-    if not current_user.is_authenticated:
-        return jsonify(ok=False, errors=["You must be logged in."]), 401
-    return None
-
-
-def _file_extension(filename: str) -> str:
-    name = (filename or "").strip().lower()
-    if "." not in name:
-        return ""
-    return "." + name.rsplit(".", 1)[-1]
+# --- Helpers ---------------------------------------------------------------
 
 
 def _supported_formats_label() -> str:
@@ -210,7 +200,7 @@ def _preview_parquet(data: bytes) -> str:
 
 
 def _file_context(filename: str, data: bytes) -> str:
-    extension = _file_extension(filename)
+    extension = file_extension(filename)
     header = (
         f"Attached file: {filename} ({len(data) / MB:.2f} MB). "
         f"Only a preview is available; the full dataset is not sent."
@@ -240,8 +230,8 @@ def _file_context(filename: str, data: bytes) -> str:
     return _truncate(header + "\n\n" + preview)
 
 
+# Run a completion with the preferred model, falling back once if needed.
 def _create_completion(client, messages):
-    """Run a completion with the preferred model, falling back once if needed."""
     global _active_model
 
     try:
@@ -272,11 +262,14 @@ def _create_completion(client, messages):
         return completion, _active_model
 
 
+# --- Routes ----------------------------------------------------------------
+
+
+# Store a dataset for the chat assistant.
 @bot_bp.post("/bot/upload")
 @limiter.limit("20 per minute", methods=["POST"])
 def upload_bot_file():
-    """Store a dataset for the chat assistant."""
-    denied = _require_login()
+    denied = require_login()
     if denied:
         return denied
 
@@ -284,7 +277,7 @@ def upload_bot_file():
     if upload is None or not upload.filename:
         return jsonify(ok=False, errors=["Choose a file to upload."]), 400
 
-    extension = _file_extension(upload.filename)
+    extension = file_extension(upload.filename)
     if extension not in BOT_FORMATS:
         return (
             jsonify(
@@ -337,11 +330,11 @@ def upload_bot_file():
     )
 
 
+# Download a Kaggle dataset file and attach it to the bot chat.
 @bot_bp.post("/bot/kaggle/import")
 @limiter.limit("6 per minute", methods=["POST"])
 def import_kaggle_file():
-    """Download a Kaggle dataset file and attach it to the bot chat."""
-    denied = _require_login()
+    denied = require_login()
     if denied:
         return denied
 
@@ -353,7 +346,7 @@ def import_kaggle_file():
     except kaggle_service.KaggleError as exc:
         return jsonify(ok=False, errors=[str(exc)]), exc.status
 
-    extension = _file_extension(dataset.filename)
+    extension = file_extension(dataset.filename)
     if extension not in BOT_FORMATS:
         return (
             jsonify(
@@ -395,11 +388,11 @@ def import_kaggle_file():
     )
 
 
+# Answer a message, optionally grounded in an uploaded file.
 @bot_bp.post("/bot/chat")
 @limiter.limit("20 per minute", methods=["POST"])
 def bot_chat():
-    """Answer a message, optionally grounded in an uploaded file."""
-    denied = _require_login()
+    denied = require_login()
     if denied:
         return denied
 

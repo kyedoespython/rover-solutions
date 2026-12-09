@@ -1,13 +1,12 @@
-"""Kaggle dataset search and import.
-
-The Kaggle API token stays on the server: the browser only receives search
-results and, for an import, the single best tabular file from the dataset's
-archive. Pipelines and Festre Bot share this module so authentication, size
-checks and format conversion live in one place.
-
-Kaggle's current API tokens are ``KGAT_...`` bearer tokens; no username is
-needed. Set ``KAGGLE_API_KEY`` in the environment.
-"""
+# Kaggle dataset search and import.
+#
+# The Kaggle API token stays on the server: the browser only receives search
+# results and, for an import, the single best tabular file from the dataset's
+# archive. Pipelines and Festre Bot share this module so authentication, size
+# checks and format conversion live in one place.
+#
+# Current Kaggle API tokens are KGAT_... bearer tokens; no username is needed.
+# Set KAGGLE_API_KEY in the environment.
 
 from __future__ import annotations
 
@@ -69,18 +68,19 @@ CONTENT_TYPES = {
 }
 
 
-class KaggleError(Exception):
-    """A Kaggle request failed with a message safe to show the user."""
+# --- Auth and request handling ---------------------------------------------
 
+
+# A Kaggle request failed with a message safe to show the user.
+class KaggleError(Exception):
     def __init__(self, message: str, status: int = 502):
         super().__init__(message)
         self.status = status
 
 
+# One extracted file, ready to hand to a route.
 @dataclass(frozen=True)
 class KaggleFile:
-    """One extracted file, ready to hand to a route."""
-
     ref: str
     filename: str
     data: bytes
@@ -88,11 +88,7 @@ class KaggleFile:
 
 
 def _token() -> str:
-    return (
-        os.environ.get("KAGGLE_API_KEY")
-        or os.environ.get("KAGGLE_TOKEN")
-        or ""
-    ).strip()
+    return os.environ.get("KAGGLE_API_KEY", "").strip()
 
 
 def _headers(accept: str = "application/json") -> dict:
@@ -135,11 +131,16 @@ def _raise_for_status(status: int, action: str = "request") -> None:
         raise KaggleError(f"Kaggle returned HTTP {status}.", 502)
 
 
-def _get(path: str, action: str = "request", **kwargs) -> requests.Response:
+def _get(
+    path: str,
+    accept: str = "application/json",
+    action: str = "request",
+    **kwargs,
+) -> requests.Response:
     try:
         response = requests.get(
             f"{KAGGLE_API_ROOT}{path}",
-            headers=_headers(accept=kwargs.pop("accept", "application/json")),
+            headers=_headers(accept=accept),
             timeout=REQUEST_TIMEOUT,
             **kwargs,
         )
@@ -154,8 +155,11 @@ def _get(path: str, action: str = "request", **kwargs) -> requests.Response:
     return response
 
 
+# --- Search ----------------------------------------------------------------
+
+
+# Search public Kaggle datasets and return compact result records.
 def search_datasets(query: str) -> list[dict]:
-    """Search public Kaggle datasets and return compact result records."""
     query = (query or "").strip()
     if not query:
         raise KaggleError("Enter a search term.", 400)
@@ -229,8 +233,11 @@ def _safe_filename(name: str) -> str:
     return base[:120]
 
 
+# --- Archive reading and conversion ----------------------------------------
+
+
+# Read one archive member without allowing a zip bomb past the cap.
 def _read_member(archive: zipfile.ZipFile, info: zipfile.ZipInfo) -> bytes:
-    """Read one archive member without allowing a zip bomb past the cap."""
     with archive.open(info) as handle:
         data = handle.read(MAX_FILE_BYTES + 1)
     if len(data) > MAX_FILE_BYTES:
@@ -389,8 +396,11 @@ def _choose_member(archive: zipfile.ZipFile, allowed: set[str]):
     return largest
 
 
+# --- Import ----------------------------------------------------------------
+
+
+# Download a Kaggle archive and extract one usable tabular file.
 def fetch_dataset(ref: str, target: str = "pipelines") -> KaggleFile:
-    """Download a Kaggle archive and extract one usable tabular file."""
     ref = (ref or "").strip()
     if not REF_PATTERN.match(ref):
         raise KaggleError(

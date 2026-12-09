@@ -30,6 +30,9 @@ AUTH_EMAIL_FROM = (
 # outside parties from making the server email codes to other people's accounts.
 PENDING_SIGNUP_TTL = timedelta(minutes=10)
 
+# --- Helpers ---------------------------------------------------------------
+
+
 # generate an auth code via secrets
 def _generate_auth_code():
     return secrets.randbelow(90_000_000) + 10_000_000
@@ -46,13 +49,22 @@ def _parse_timestamp(value):
             parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
         except ValueError:
             return None
-        
+
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=timezone.utc)
     return parsed
 
+
+# One row per account is expected, but keep the newest code if older duplicate
+# rows are still around.
+def _issued_at(row):
+    return _parse_timestamp(
+        row.get("auth_code_created_at")
+    ) or datetime.min.replace(tzinfo=timezone.utc)
+
+
+# Build the subject plus text/HTML bodies for an auth-code email.
 def _auth_email_parts(email, code):
-    """Build the subject plus text/HTML bodies for an auth-code email."""
     minutes = max(1, int(AUTH_CODE_TTL.total_seconds() // 60))
     return auth_code_email(code, minutes)
 
@@ -93,12 +105,10 @@ def _send_via_resend(email, code):
     return True, None
 
 
+# Send through any SMTP relay (Brevo, Gmail, SendGrid, ...). Providers that
+# allow single-sender verification (rather than a whole domain) let the app
+# email arbitrary signups without owning a domain.
 def _send_via_smtp(email, code):
-    """Send through any SMTP relay (Brevo, Gmail, SendGrid, ...).
-
-    SMTP providers that allow single-sender verification (rather than a whole
-    domain) let the app email arbitrary signups without owning a domain.
-    """
     import smtplib
     from email.message import EmailMessage
 
@@ -232,9 +242,12 @@ def _issue_auth_code(client, user_id, code, now):
     return expires_at
 
 
+# --- Routes ----------------------------------------------------------------
+
+
 # route for sending auth code securely,
 # implements rate limiting to 3 requests per hour
-@auth_bp.route("/auth/send-code", methods=["POST"])
+@auth_bp.post("/auth/send-code")
 @limiter.limit("3 per hour", methods=["POST"])
 def send_auth_code():
     # No session is required straight after signup, but every other request
@@ -310,7 +323,8 @@ def send_auth_code():
     )
 
 
-@auth_bp.route("/auth/verify", methods=["POST"])
+# Verify an emailed auth code and mark the account as authenticated.
+@auth_bp.post("/auth/verify")
 @limiter.limit("10 per minute", methods=["POST"])
 def verify_auth_code():
     # Same rule as sending: a session, or a fresh signup that has not logged in.
@@ -331,13 +345,6 @@ def verify_auth_code():
         .execute()
     )
     rows = res.data or []
-
-    # One row per account is expected, but keep the newest code if older
-    # duplicates are still around.
-    def _issued_at(row):
-        return _parse_timestamp(
-            row.get("auth_code_created_at")
-        ) or datetime.min.replace(tzinfo=timezone.utc)
 
     row = max(rows, key=_issued_at) if rows else {}
 
@@ -396,7 +403,8 @@ def verify_auth_code():
     )
 
 
-@auth_bp.route("/auth/logout", methods=["POST"])
+# Sign the current user out and clear their stored IP link.
+@auth_bp.post("/auth/logout")
 def logout():
     if not current_user.is_authenticated:
         return jsonify(ok=False, errors=["You are not logged in."]), 401

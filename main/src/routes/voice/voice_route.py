@@ -20,6 +20,7 @@ from flask_limiter.util import get_remote_address
 
 from main.extensions import get_supabase_client, limiter
 from main.src.routes import voice_bp
+from main.src.routes.common import file_extension, require_login
 
 # Groq's hosted Whisper model used for transcription.
 WHISPER_MODEL = "whisper-large-v3-turbo"
@@ -61,6 +62,9 @@ DESCRIPTION_MAX_LENGTH = 500
 NAME_MAX_LENGTH = 120
 
 
+# --- Helpers ---------------------------------------------------------------
+
+
 def _groq_client():
     # Lazy-import so the application still boots when the package is missing;
     # the endpoint then returns a clear "not configured" error instead of a
@@ -78,26 +82,11 @@ def _groq_client():
     return groq.Groq(api_key=api_key)
 
 
-def _require_login():
-    # JSON APIs must not redirect to the login page, so answer with 401 here
-    # rather than using @login_required.
-    if not current_user.is_authenticated:
-        return jsonify(ok=False, errors=["You must be logged in."]), 401
-    return None
-
-
 def _upload_rate_key():
     # Uploads are per account; fall back to the address for anonymous callers.
     if current_user.is_authenticated:
         return f"user:{current_user.get_id()}"
     return f"ip:{get_remote_address()}"
-
-
-def _file_extension(filename: str) -> str:
-    name = (filename or "").strip().lower()
-    if "." not in name:
-        return ""
-    return "." + name.rsplit(".", 1)[-1]
 
 
 def _is_uuid(value) -> bool:
@@ -114,13 +103,11 @@ def _mb(value_bytes: int) -> float:
     return round(value_bytes / MB, 2)
 
 
+# Re-encode audio as mono MP3 to shrink what we store.
+# Returns (bytes, extension, content_type, compressed). If FFmpeg is not
+# installed (or fails) the original upload is returned unchanged so the feature
+# keeps working instead of rejecting the file.
 def _compress_audio(data: bytes, extension: str):
-    """Re-encode audio as mono MP3 to shrink what we store.
-
-    Returns (bytes, extension, content_type, compressed). If FFmpeg is not
-    installed (or fails) the original upload is returned unchanged so the
-    feature keeps working instead of rejecting the file.
-    """
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         current_app.logger.warning(
@@ -216,12 +203,10 @@ def _probe_duration_seconds(data: bytes, extension: str):
     return max(0, min(seconds, 32767))
 
 
+# Sum the sizes of the account's stored audio. Returns None when the bucket
+# cannot be read, so callers can tell "nothing stored" apart from "could not
+# check".
 def _storage_used_bytes(client, user_id: str):
-    """Sum the sizes of the account's stored audio.
-
-    Returns None when the bucket cannot be read, so callers can tell "nothing
-    stored" apart from "could not check".
-    """
     try:
         bucket = client.storage.from_(VOICE_BUCKET)
         total = 0
@@ -268,12 +253,10 @@ def _storage_summary(client, user_id: str):
     }
 
 
+# Return a short-lived link for a private-bucket object, or None. The bucket is
+# private, so stored audio can only be played back through a signed URL; links
+# expire after VOICE_SIGNED_URL_TTL_SECONDS.
 def _signed_url(client, path: str):
-    """Return a short-lived link for a private-bucket object, or None.
-
-    The bucket is private, so stored audio can only be played back through a
-    signed URL. Links expire after VOICE_SIGNED_URL_TTL_SECONDS.
-    """
     if not path:
         return None
 
@@ -292,12 +275,10 @@ def _signed_url(client, path: str):
     return result
 
 
+# Sign several object paths in one request and return a {path: url} mapping.
+# If the batch call fails, retry each path individually so one bad object does
+# not blank the whole list.
 def _signed_urls(client, paths):
-    """Sign several object paths in one request.
-
-    Returns a {path: url} mapping. If the batch call fails, each path is
-    retried individually so one bad object does not blank the whole list.
-    """
     wanted = [path for path in paths if path]
     if not wanted:
         return {}
@@ -318,15 +299,15 @@ def _signed_urls(client, paths):
     return urls
 
 
-@voice_bp.route("/voice/transcribe", methods=["POST"])
+# --- Routes ----------------------------------------------------------------
+
+
+# Transcribe an uploaded audio file and return its text. The file is streamed
+# straight to Groq, so it is never written to disk on the server.
+@voice_bp.post("/voice/transcribe")
 @limiter.limit("10 per minute", methods=["POST"])
 def transcribe_audio():
-    """Transcribe an uploaded audio file and return its text.
-
-    The file is streamed straight to Groq, so it never has to be written to
-    disk on the server.
-    """
-    denied = _require_login()
+    denied = require_login()
     if denied:
         return denied
 
@@ -362,10 +343,10 @@ def transcribe_audio():
     return jsonify(ok=True, transcript=transcript)
 
 
-@voice_bp.route("/voice/storage", methods=["GET"])
+# Report how much of the account's free voice storage is used.
+@voice_bp.get("/voice/storage")
 def voice_storage():
-    """Report how much of the account's free voice storage is used."""
-    denied = _require_login()
+    denied = require_login()
     if denied:
         return denied
 
@@ -380,11 +361,11 @@ def voice_storage():
     return jsonify(ok=True, **summary)
 
 
-@voice_bp.route("/voice/upload", methods=["POST"])
+# Compress and store an uploaded .wav/.mp3 file for the signed-in user.
+@voice_bp.post("/voice/upload")
 @limiter.limit("10 per day", key_func=_upload_rate_key, methods=["POST"])
 def upload_audio():
-    """Compress and store an uploaded .wav/.mp3 file for the signed-in user."""
-    denied = _require_login()
+    denied = require_login()
     if denied:
         return denied
 
@@ -402,7 +383,7 @@ def upload_audio():
             400,
         )
 
-    extension = _file_extension(upload.filename)
+    extension = file_extension(upload.filename)
     if extension not in UPLOAD_FORMATS:
         return (
             jsonify(
@@ -551,10 +532,10 @@ def upload_audio():
     )
 
 
-@voice_bp.route("/voice/recordings", methods=["GET"])
+# Return the signed-in user's recordings.
+@voice_bp.get("/voice/recordings")
 def list_recordings():
-    """Return the signed-in user's recordings."""
-    denied = _require_login()
+    denied = require_login()
     if denied:
         return denied
 
@@ -587,14 +568,11 @@ def list_recordings():
     )
 
 
-@voice_bp.route("/voice/recordings/<recording_id>/url", methods=["GET"])
+# Return a fresh signed URL for one of the account's recordings. Signed links
+# expire, so the UI can call this without exposing the private bucket.
+@voice_bp.get("/voice/recordings/<recording_id>/url")
 def recording_url(recording_id):
-    """Return a fresh signed URL for one of the account's recordings.
-
-    Signed links expire, so the UI can call this to keep playback working
-    without exposing the private bucket.
-    """
-    denied = _require_login()
+    denied = require_login()
     if denied:
         return denied
 
@@ -633,10 +611,10 @@ def recording_url(recording_id):
     )
 
 
-@voice_bp.route("/voice/recordings/<recording_id>", methods=["PATCH"])
+# Rename one of the signed-in user's recordings or change its description.
+@voice_bp.patch("/voice/recordings/<recording_id>")
 def update_recording(recording_id):
-    """Rename one of the signed-in user's recordings or change its description."""
-    denied = _require_login()
+    denied = require_login()
     if denied:
         return denied
 
@@ -686,10 +664,10 @@ def update_recording(recording_id):
     )
 
 
-@voice_bp.route("/voice/recordings/<recording_id>", methods=["DELETE"])
+# Delete one of the signed-in user's recordings and its stored audio.
+@voice_bp.delete("/voice/recordings/<recording_id>")
 def delete_recording(recording_id):
-    """Delete one of the signed-in user's recordings and its stored audio."""
-    denied = _require_login()
+    denied = require_login()
     if denied:
         return denied
 

@@ -6,6 +6,10 @@ from main.src.routes import api_bp
 from main.src.services.user_services import is_email_authenticated
 
 
+# --- Routes ----------------------------------------------------------------
+
+
+# Report the current session, including whether the email is verified.
 @api_bp.get("/session")
 def session():
     if current_user.is_authenticated:
@@ -22,6 +26,7 @@ def session():
     return jsonify(authenticated=False, verified=False, user=None)
 
 
+# Issue a CSRF token for the browser.
 @api_bp.get("/csrf")
 def csrf_token():
     return jsonify(csrf_token=generate_csrf())
