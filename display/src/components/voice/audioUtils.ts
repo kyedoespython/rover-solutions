@@ -1,5 +1,5 @@
-// Browser-side audio helpers: decode recordings, cut out sections ("Snip"),
-// and encode the result back to a 16-bit PCM WAV file.
+// Browser-side audio helpers: decode recordings and encode them as 16-bit PCM
+// WAV files (resampled to the mono 16 kHz format the server stores).
 
 let audioContext: AudioContext | null = null;
 
@@ -76,29 +76,3 @@ export function encodeWav(buffer: AudioBuffer): Blob {
   return new Blob([wav], { type: "audio/wav" });
 }
 
-// Return a new AudioBuffer with the [startSec, endSec] range removed.
-export function cutSection(
-  buffer: AudioBuffer,
-  startSec: number,
-  endSec: number,
-): AudioBuffer {
-  const sampleRate = buffer.sampleRate;
-  const safeStart = Math.max(0, Math.min(Math.round(startSec * sampleRate), buffer.length));
-  const safeEnd = Math.max(safeStart, Math.min(Math.round(endSec * sampleRate), buffer.length));
-
-  const keptLength = buffer.length - (safeEnd - safeStart);
-  const result = getAudioContext().createBuffer(
-    buffer.numberOfChannels,
-    keptLength,
-    sampleRate,
-  );
-
-  for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
-    const input = buffer.getChannelData(channel);
-    const output = result.getChannelData(channel);
-    output.set(input.subarray(0, safeStart), 0);
-    output.set(input.subarray(safeEnd), safeStart);
-  }
-
-  return result;
-}
