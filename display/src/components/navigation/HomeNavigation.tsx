@@ -3,16 +3,16 @@ import { Link } from "react-router-dom";
 import logo from "../../assets/icons/festre_logo_black_white.svg";
 import { useAuth } from "../../contexts/auth";
 
-// Muted nav text link that brightens on hover, like Linear's header items.
+// Solid white nav text link, like Linear's header items.
 const navLinkClass =
-  "whitespace-nowrap text-[13px] font-medium text-white/60 no-underline transition-colors hover:text-white";
+  "whitespace-nowrap text-[13px] font-medium text-white no-underline transition-colors hover:text-white";
 
 export const HomeNavigation = () => {
   const { user } = useAuth();
 
   return (
     // Linear-style header: logo left, nav links + auth actions grouped on the right.
-    <header className="sticky top-0 z-[100] border-b border-white/20 bg-black/70 pt-[env(safe-area-inset-top)] backdrop-blur-md">
+    <header className="sticky top-0 z-[100] border-b border-black/20 bg-black/70 pt-[env(safe-area-inset-top)] backdrop-blur-md">
       <nav className="mx-auto flex min-h-14 max-w-[1200px] items-center justify-between gap-3 px-4 sm:gap-6 sm:px-6">
         {/* Logo mark + wordmark together act as the home link. */}
         <Link
@@ -31,7 +31,7 @@ export const HomeNavigation = () => {
 
           {/* Thin separator between navigation and account actions. */}
           <span
-            className="hidden h-4 w-px bg-white/15 sm:block"
+            className="hidden h-4 w-px bg-white sm:block"
             aria-hidden="true"
           />
 
