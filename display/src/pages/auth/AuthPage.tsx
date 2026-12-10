@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type SubmitEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { buttonClass, headingClass, inputClass, subtitleClass } from "../../components/forms/authStyles";
@@ -112,7 +112,7 @@ export default function AuthPage() {
 
   // Ask the backend to email a one-time code. Signed-in users are identified by
   // their session; signed-out users by the email they signed up with.
-  async function handleSendCode(event: FormEvent<HTMLFormElement>) {
+  async function handleSendCode(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy("send");
 
@@ -136,7 +136,7 @@ export default function AuthPage() {
   }
 
   // Submit the entered code for verification.
-  async function handleVerify(event: FormEvent<HTMLFormElement>) {
+  async function handleVerify(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy("verify");
 

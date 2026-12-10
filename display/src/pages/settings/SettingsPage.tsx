@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type SubmitEvent } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 
 import { buttonClass, headingClass, inputClass } from "../../components/forms/authStyles";
@@ -111,7 +111,7 @@ export default function SettingsPage() {
     }
   }
 
-  async function handleChangePassword(event: FormEvent<HTMLFormElement>) {
+  async function handleChangePassword(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (newPassword !== confirmPassword) {
       pushFlash("New passwords do not match.", "error");
@@ -143,7 +143,7 @@ export default function SettingsPage() {
     }
   }
 
-  async function handleRequestEmailChange(event: FormEvent<HTMLFormElement>) {
+  async function handleRequestEmailChange(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setEmailBusy("request");
     try {
@@ -169,7 +169,7 @@ export default function SettingsPage() {
     }
   }
 
-  async function handleConfirmEmailChange(event: FormEvent<HTMLFormElement>) {
+  async function handleConfirmEmailChange(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setEmailBusy("confirm");
     try {

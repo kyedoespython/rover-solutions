@@ -4,7 +4,7 @@
 // sends a small preview (CSV / Excel / SQL / SQLite / Parquet) as context, and
 // answers through Groq chat completions.
 
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type SubmitEvent } from "react";
 
 import { useAuth } from "../../contexts/auth";
 import { useFlash } from "../../contexts/flash";
@@ -193,7 +193,7 @@ export function BotPanel() {
   // Submit the composer: prevent default, bail on empty/in-flight/invalid input,
   // append the user turn, then call /api/bot/chat with message + optional history
   // and file context, and append the reply.
-  async function sendMessage(event: FormEvent<HTMLFormElement>) {
+  async function sendMessage(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const text = input.trim();
     if (!text || sending || uploading || kaggleImporting || !user) {

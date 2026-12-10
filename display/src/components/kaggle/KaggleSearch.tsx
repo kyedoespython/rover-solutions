@@ -1,6 +1,6 @@
 // Festre Bot / Pipelines Kaggle search: text or pasted dataset link search with
 // a compact result list and a one-click "Use" import trigger.
-import { useState, type FormEvent } from "react";
+import { useState, type SubmitEvent } from "react";
 
 import { useFlash } from "../../contexts/flash";
 import { postForm, type ApiResponse } from "../../lib/api";
@@ -99,7 +99,7 @@ export function KaggleSearch({
 
   // Run a search against /api/pipelines/kaggle/search and store the datasets.
   // The backend resolves pasted refs/links directly, so text and links share one path.
-  async function search(event: FormEvent<HTMLFormElement>) {
+  async function search(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const text = query.trim();
     if (!text || searching || disabled) {

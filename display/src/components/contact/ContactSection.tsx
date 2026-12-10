@@ -3,7 +3,7 @@
 //
 // The standalone /contact page was removed; this section lives on the home page
 // as its own centred section and posts to the same /api/contact endpoint.
-import { useState, type FormEvent } from "react";
+import { useState, type SubmitEvent } from "react";
 
 import { useAuth } from "../../contexts/auth";
 import { useFlash } from "../../contexts/flash";
@@ -31,7 +31,7 @@ export function ContactSection() {
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitting(true);
 
