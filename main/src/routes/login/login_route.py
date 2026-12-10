@@ -1,6 +1,6 @@
 from urllib.parse import urljoin, urlsplit
 
-from flask import jsonify, request
+from flask import current_app, jsonify, request, session
 from flask_limiter.util import get_remote_address
 from flask_login import current_user, login_user
 
@@ -42,6 +42,9 @@ def handle_login():
     )
     if user is not None:
         remember = request.form.get("remember", "no") in {"yes", "true", "1", "on"}
+        # Rotate the server-side session identifier after authentication to
+        # prevent a pre-login session from being reused (session fixation).
+        current_app.session_interface.regenerate(session)
         login_user(user, remember=remember)
         update_user_ip(user, get_remote_address())
 

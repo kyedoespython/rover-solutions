@@ -14,6 +14,7 @@ import math
 import os
 import re
 import sqlite3
+import time
 from datetime import date, datetime
 
 from flask import current_app, jsonify, request, send_file
@@ -33,6 +34,8 @@ DATASET_FORMATS = (".csv", ".xlsx", ".xls", ".json")
 # Rows handed to the browser after a query: enough for a chart, small enough
 # to ship in one response.
 QUERY_ROW_LIMIT = 500
+# Bound CPU time for user-submitted read-only SQL against uploaded datasets.
+QUERY_TIMEOUT_SECONDS = 2
 
 # Rows shown in the schema preview, and sample values per column in the prompt.
 PREVIEW_ROWS = 5
@@ -678,15 +681,38 @@ def run_query():
         # Loading is finished: from here the database is read-only, so even a
         # statement that slips past the SELECT check cannot change anything.
         connection.execute("PRAGMA query_only = ON")
+        # SELECT-only is not sufficient to prevent expensive recursive queries.
+        deadline = time.monotonic() + QUERY_TIMEOUT_SECONDS
+
+        def abort_expensive_query():
+            return int(time.monotonic() >= deadline)
+
+        connection.set_progress_handler(abort_expensive_query, 10_000)
         try:
             cursor = connection.execute(sql)
-        except Exception as exc:
-            # sqlite3 raises Error or Warning depending on the statement.
+        except sqlite3.OperationalError as exc:
+            current_app.logger.info("Dataset query failed: %s", exc)
+            if "interrupted" in str(exc).lower():
+                return (
+                    jsonify(
+                        ok=False,
+                        errors=["That query took too long. Try a simpler query."],
+                    ),
+                    400,
+                )
+            return (
+                jsonify(
+                    ok=False,
+                    errors=["That query could not run against this dataset."],
+                ),
+                400,
+            )
+        except sqlite3.Error as exc:
             current_app.logger.info("Dataset query failed: %s", exc)
             return (
                 jsonify(
                     ok=False,
-                    errors=[f"That query could not run: {exc}"],
+                    errors=["That query could not run against this dataset."],
                 ),
                 400,
             )
