@@ -37,6 +37,9 @@ export const HomeNavigation = () => {
               <Link to="/auth" className={navLinkClass}>
                 Account
               </Link>
+              <Link to="/notes" className={navLinkClass}>
+                Notes
+              </Link>
             </>
           ) : (
             <>
