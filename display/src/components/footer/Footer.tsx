@@ -1,5 +1,5 @@
 /**
- * Footer component: appears at the very bottom of every page.
+ * Footer component: home-page-only footer at the very bottom.
  * Not sticky - sits in normal document flow after the page content.
  * Full-black bar with a white GitHub icon link and copyright text to its right.
  */

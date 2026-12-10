@@ -4,6 +4,7 @@ import { useState } from "react";
 import logo from "../../assets/icons/festre_logo_black_white.svg";
 import { BotPanel } from "../../components/bot/BotPanel";
 import { ContactSection } from "../../components/contact/ContactSection";
+import { Footer } from "../../components/footer/Footer";
 import { HomeNavigation } from "../../components/navigation/HomeNavigation";
 import { PipelinesPanel } from "../../components/pipelines/PipelinesPanel";
 import { TranscribePanel } from "../../components/voice/TranscribePanel";
@@ -104,6 +105,8 @@ export default function HomePage() {
       {/* Contact: its own section further down the home page. */}
       <ContactSection />
 
+      {/* GitHub + copyright footer, home page only. */}
+      <Footer />
     </div>
   );
 }

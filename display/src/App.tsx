@@ -14,8 +14,6 @@ import NotFoundPage from "./pages/not-found/NotFoundPage";
 import SettingsPage from "./pages/settings/SettingsPage";
 import SignupPage from "./pages/signup/SignupPage";
 import NotesPage from "./pages/notes/NotesPage";
-import { Footer } from "./components/footer/Footer";
-
 function App() {
   return (
     // Theme wraps the router so every page reads the same appearance.
@@ -39,7 +37,6 @@ function App() {
               {/* Unknown URLs render the 404 page instead of a blank screen. */}
               <Route path="*" element={<NotFoundPage />} />
             </Routes>
-            <Footer />
           </FlashProvider>
         </AuthProvider>
         </BrowserRouter>
