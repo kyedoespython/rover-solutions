@@ -38,9 +38,23 @@ const panelDescriptionClass =
 const detailLabelClass =
   "text-[11px] font-semibold uppercase tracking-wide text-black/40";
 
+function formatAuthenticatedAt(value: string | null): string | null {
+  if (!value) {
+    return null;
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return null;
+  }
+  return date.toLocaleString(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}
+
 export default function SettingsPage() {
   const navigate = useNavigate();
-  const { user, loading, verified, refresh } = useAuth();
+  const { user, loading, verified, authenticatedAt, refresh } = useAuth();
   const { pushFlash } = useFlash();
   const { theme, setTheme } = useTheme();
   const [busy, setBusy] = useState<"code" | "logout" | null>(null);
@@ -75,6 +89,7 @@ export default function SettingsPage() {
 
   // Captured for the handlers below (TypeScript does not narrow across them).
   const email = user.email;
+  const formattedAuthenticatedAt = formatAuthenticatedAt(authenticatedAt);
 
   async function handleGenerateCode() {
     // Backstop for the UI: a verified account never needs another code.
@@ -367,6 +382,20 @@ export default function SettingsPage() {
                     {verified ? "Authenticated" : "Not authenticated"}
                   </span>
                 </div>
+                {verified && (
+                  <dl className="mt-6 rounded-xl bg-black/[0.04] px-4 py-3.5">
+                    <dt className={detailLabelClass}>Authenticated at</dt>
+                    <dd className="mt-1.5 text-base font-semibold text-black">
+                      {formattedAuthenticatedAt && authenticatedAt ? (
+                        <time dateTime={authenticatedAt}>
+                          {formattedAuthenticatedAt}
+                        </time>
+                      ) : (
+                        "Timestamp not recorded"
+                      )}
+                    </dd>
+                  </dl>
+                )}
                 {!verified && (
                   <button
                     type="button"

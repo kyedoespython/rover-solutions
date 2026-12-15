@@ -303,20 +303,22 @@ def update_user_ip(user, ip_address) -> None:
         current_app.logger.error("Failed to record the user's IP address: %s", exc)
 
 
-def is_email_authenticated(user_id) -> bool:
-    # True once the account has confirmed its email with a one-time code.
+def get_email_auth_state(user_id) -> tuple[bool, str | None]:
+    # Return (verified, authenticated_at) once the account has confirmed its
+    # email with a one-time code.
     if not user_id:
-        return False
+        return False, None
 
     client = get_supabase_client()
     if client is None:
-        return False
+        return False, None
 
     try:
         rows = (
             client.table("authentication")
-            .select("authenticated")
+            .select("authenticated,authenticated_at")
             .eq("user_id", user_id)
+            .eq("authenticated", True)
             .limit(1)
             .execute()
             .data
@@ -324,9 +326,18 @@ def is_email_authenticated(user_id) -> bool:
         )
     except Exception as exc:
         current_app.logger.error("Failed to read authentication state: %s", exc)
-        return False
+        return False, None
 
-    return bool(rows and rows[0].get("authenticated"))
+    if not rows or not rows[0].get("authenticated"):
+        return False, None
+
+    authenticated_at = rows[0].get("authenticated_at")
+    return True, str(authenticated_at) if authenticated_at else None
+
+
+def is_email_authenticated(user_id) -> bool:
+    # True once the account has confirmed its email with a one-time code.
+    return get_email_auth_state(user_id)[0]
 
 
 def clear_user_ip(user) -> None:

@@ -10,6 +10,8 @@ export type SessionResponse = {
   authenticated: boolean;
   // True when the account has confirmed its email with a one-time code.
   verified?: boolean;
+  // ISO timestamp of when the account verified its email, if recorded.
+  authenticated_at?: string | null;
   user: SessionUser | null;
 };
 

@@ -8,6 +8,8 @@ export type AuthContextValue = {
   loading: boolean;
   // Whether the signed-in account has verified its email with an auth code.
   verified: boolean;
+  // ISO timestamp of when the account verified its email, if recorded.
+  authenticatedAt: string | null;
   // Re-reads the session from the API (used after login/logout).
   refresh: () => Promise<void>;
 };
