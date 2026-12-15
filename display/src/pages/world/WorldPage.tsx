@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { HomeNavigation } from "../../components/navigation/HomeNavigation";
 import { useFlash } from "../../contexts/flash";
@@ -80,6 +80,21 @@ function statusLabel(status: string): string {
   return "Failed";
 }
 
+// Only rows with a duration appear in the chart, so ignore running/idle changes.
+function chartSignature(actions: WorldAction[]): string {
+  return JSON.stringify(
+    actions
+      .filter((action) => action.action_duration_ms != null)
+      .map((action) => [
+        action.action_id,
+        action.action_name,
+        action.action_started_at,
+        action.action_status,
+        action.action_duration_ms,
+      ]),
+  );
+}
+
 // World page: live AI action status with a seaborn bar chart of task durations.
 export default function WorldPage() {
   const { pushFlash } = useFlash();
@@ -88,13 +103,25 @@ export default function WorldPage() {
   const [chartVersion, setChartVersion] = useState(0);
   const [now, setNow] = useState(0);
   const [lastUpdated, setLastUpdated] = useState<number | null>(null);
+  // Track the last charted data so polling does not reload the image needlessly.
+  const chartSignatureRef = useRef<string | null>(null);
 
   async function loadActions(showError: boolean) {
     const data = await getJson<WorldResponse>("/api/world/actions?limit=40");
     if (data?.ok) {
-      setActions(data.actions ?? []);
+      const nextActions = data.actions ?? [];
+      setActions(nextActions);
       setLastUpdated(Date.now());
-      setChartVersion(Date.now());
+      const nextSignature = chartSignature(nextActions);
+      // The first image request already reflects the initial data; only refresh
+      // when the completed-action data changes after that.
+      if (
+        chartSignatureRef.current !== null &&
+        nextSignature !== chartSignatureRef.current
+      ) {
+        setChartVersion(Date.now());
+      }
+      chartSignatureRef.current = nextSignature;
     } else if (showError) {
       (data?.errors ?? ["Unable to load world actions."]).forEach((error) =>
         pushFlash(error, "error"),
@@ -218,7 +245,6 @@ export default function WorldPage() {
               </div>
               <div className="overflow-hidden rounded-lg border border-black/10 bg-white">
                 <img
-                  key={chartVersion}
                   src={`/api/world/chart.png?t=${chartVersion}`}
                   alt="Bar chart showing how long each AI action took, in seconds"
                   className="block h-auto w-full"
