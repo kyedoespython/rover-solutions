@@ -91,7 +91,7 @@ The platform foundation — accounts, authentication, contact, notes, settings, 
   </tr>
   <tr>
     <td><strong>World</strong></td>
-    <td>Signed-in dashboard at <code>/world</code> showing running, completed, and failed AI actions, duration stats, and a seaborn bar chart of task times.</td>
+    <td>Signed-in dashboard at <code>/world</code> showing actions started, actions that reached their target/goal, failed actions, average completion time, live running actions, and recent history.</td>
     <td>✅ Live</td>
   </tr>
   <tr>
@@ -194,10 +194,6 @@ The platform foundation — accounts, authentication, contact, notes, settings, 
     <td>Groq Whisper (<code>whisper-large-v3-turbo</code>) · Groq chat (<code>openai/gpt-oss-120b</code>) · FFmpeg compression</td>
   </tr>
   <tr>
-    <td><strong>Charts</strong></td>
-    <td>Matplotlib · seaborn (server-rendered World PNG chart)</td>
-  </tr>
-  <tr>
     <td><strong>Deployment</strong></td>
     <td>Docker · Gunicorn · Render</td>
   </tr>
@@ -208,7 +204,7 @@ The platform foundation — accounts, authentication, contact, notes, settings, 
   <br />
   <ul>
     <li>CSRF tokens on every mutating request.</li>
-    <li>Rate limiting on signup, login, contact, auth-code, voice, notes, Build, and World chart endpoints.</li>
+    <li>Rate limiting on signup, login, contact, auth-code, voice, notes, Build, and World endpoints.</li>
     <li>Hashed passwords and hashed IP storage.</li>
     <li>Short-lived, single-use email verification codes.</li>
     <li>A single gitignored <code>.env</code> file for all local secrets.</li>
@@ -228,7 +224,6 @@ Flask application (Gunicorn in production)
         ├── Redis ───────────────▶ server-side sessions + rate limits
         ├── Resend / SMTP ───────▶ verification-code email
         ├── Groq API ────────────▶ Whisper transcription + Build AI actions
-        └── Matplotlib + seaborn ▶ World duration bar chart (PNG)
 ```
 
 Voice flow on the same backend:
@@ -244,7 +239,7 @@ Build action flow:
 ```text
 Transcript + Build markdown ──▶ Groq chat (Build action) ──▶ output + timing
                                                     │
-                                                    └──▶ world_actions ──▶ World dashboard + duration chart
+                                                    └──▶ world_actions ──▶ World dashboard
 ```
 
 ## Pages
@@ -262,7 +257,7 @@ Transcript + Build markdown ──▶ Groq chat (Build action) ──▶ output 
   <tr><td><code>/signup</code></td><td>Create a new account</td></tr>
   <tr><td><code>/auth</code></td><td>Account page, verification codes, and logout</td></tr>
   <tr><td><code>/settings</code></td><td>Theme, password change, email change, verification, and logout</td></tr>
-  <tr><td><code>/world</code></td><td>Signed-in live AI action dashboard with duration stats and a seaborn bar chart</td></tr>
+  <tr><td><code>/world</code></td><td>Signed-in live AI action dashboard with started, reached-target, failed, and average completion stats</td></tr>
 </table>
 
 ## Tools workspace
@@ -394,20 +389,20 @@ the rest of the right side. Notes can be up to 50,000 characters.
 ## World
 
 The **World** page at `/world` is linked from the top navigation for signed-in
-users. It polls recent AI actions every 3 seconds and shows running, completed,
-and failed counts, average duration, live running action timers, recent action
-history, and a seaborn bar chart of task durations rendered as a PNG.
+users. It polls recent AI actions every 3 seconds and shows how many actions
+have started, how many reached their target/goal, how many failed, the average
+completion time of completed actions, live running actions, and recent action
+history.
 
 - **Storage:** actions are written best-effort to the Supabase `world_actions`
   table. If the table is unavailable, a small in-process memory fallback keeps
   the page usable locally (limited to the current worker process).
-- **Chart:** `/api/world/chart.png` renders the duration chart with Matplotlib +
-  seaborn; the chart endpoint is rate-limited to 120 requests/minute.
+- **Timing:** `/api/build/run` stores `action_duration_ms` when an action
+  finishes. The World summary averages those values for completed actions.
 
 | Endpoint | Method | Notes |
 |---|---|---|
-| `/api/world/actions` | GET | Signed in · recent AI actions for the account (`limit`, max 100) |
-| `/api/world/chart.png` | GET | Signed in · 120/min · PNG duration bar chart |
+| `/api/world/actions` | GET | Signed in · 120/min · recent AI actions and summary counts for the account (`limit`, max 100) |
 
 **Frontend:** `display/src/pages/tools/ToolsPage.tsx` lays out the full-viewport tool switcher,
 `display/src/components/voice/VoicePanel.tsx` renders Festre Voice,
@@ -585,7 +580,7 @@ rover-solutions/
     </tr>
     <tr>
       <td><code>world_actions</code></td>
-      <td><code>action_id</code>, <code>user_id</code>, <code>action_name</code>, <code>action_build_id</code>, <code>action_status</code>, <code>action_started_at</code>, <code>action_completed_at</code>, <code>action_duration_ms</code>, <code>action_error</code></td>
+      <td><code>action_id</code>, <code>user_id</code>, <code>action_name</code>, <code>action_build_id</code>, <code>action_status</code>, <code>action_started_at</code>, <code>action_completed_at</code>, <code>action_duration_ms</code>, <code>action_error</code>, <code>action_metadata</code></td>
     </tr>
     <tr>
       <td><code>Festre Voice</code></td>

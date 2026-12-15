@@ -64,11 +64,11 @@ const EXTRAS: ToolSection[] = [
   {
     id: "world",
     name: "World",
-    summary: "Watch AI actions live and see how long each task takes.",
+    summary:
+      "See how many AI actions started, reached their target, failed, and how long completions take on average.",
     points: [
-      "Shows running, completed, and failed action counts plus the average duration.",
-      "Live running actions tick in real time and the page refreshes every few seconds.",
-      "Duration is visualised as a seaborn bar chart rendered by the server.",
+      "Shows actions started, actions that reached their target/goal, failed actions, and average completion time.",
+      "Live running actions and recent action history refresh every few seconds.",
     ],
   },
   {
@@ -97,7 +97,7 @@ const STEPS = [
   "Open Tools from the top navigation to reach the full workspace.",
   "Record audio in Festre Voice, then switch to Transcribe to turn it into text.",
   "Create a Build markdown file, connect it to a transcript, and run the AI action.",
-  "Open World to watch running actions and their durations live.",
+  "Open World to see action totals and average completion time.",
 ];
 
 function JumpLink({ id, label }: { id: string; label: string }) {

@@ -124,6 +124,69 @@ def finish_action(
     return serialize_action({"action_id": action_id, **fields})
 
 
+def summarize_actions(rows: list[dict]) -> dict:
+    reached_target = 0
+    failed = 0
+    running = 0
+    completed_durations: list[int] = []
+    for row in rows:
+        status = row.get("action_status")
+        if status == "completed":
+            reached_target += 1
+            duration = row.get("action_duration_ms")
+            if duration is not None:
+                completed_durations.append(max(0, int(duration)))
+        elif status == "failed":
+            failed += 1
+        elif status == "running":
+            running += 1
+
+    return {
+        "started": len(rows),
+        "running": running,
+        "reached_target": reached_target,
+        "failed": failed,
+        "average_completion_ms": (
+            round(sum(completed_durations) / len(completed_durations))
+            if completed_durations
+            else None
+        ),
+    }
+
+
+def _summary_rows(user_id: str) -> list[dict]:
+    client = get_supabase_client()
+    if client is not None:
+        try:
+            rows: list[dict] = []
+            page_size = 1000
+            offset = 0
+            while True:
+                chunk = (
+                    client.table(WORLD_ACTIONS_TABLE)
+                    .select("action_status, action_duration_ms")
+                    .eq("user_id", user_id)
+                    .order("action_id")
+                    .range(offset, offset + page_size - 1)
+                    .execute()
+                    .data
+                    or []
+                )
+                rows.extend(chunk)
+                if len(chunk) < page_size:
+                    return rows
+                offset += page_size
+        except Exception as exc:
+            logger.warning("World action summary fell back to memory: %s", exc)
+
+    with _MEMORY_LOCK:
+        return [dict(row) for row in _MEMORY_ACTIONS if row.get("user_id") == user_id]
+
+
+def get_action_summary(user_id: str) -> dict:
+    return summarize_actions(_summary_rows(user_id))
+
+
 def list_actions(user_id: str, limit: int = 30) -> list[dict]:
     limit = max(1, min(int(limit), 100))
 

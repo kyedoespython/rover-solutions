@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { HomeNavigation } from "../../components/navigation/HomeNavigation";
 import { useFlash } from "../../contexts/flash";
@@ -15,23 +15,44 @@ type WorldAction = {
   action_error: string | null;
 };
 
+type WorldSummary = {
+  started: number;
+  running: number;
+  reached_target: number;
+  failed: number;
+  average_completion_ms: number | null;
+};
+
 type WorldResponse = {
   ok: boolean;
   actions: WorldAction[];
+  summary?: WorldSummary;
   server_time?: string;
   errors?: string[];
 };
 
 const POLL_INTERVAL_MS = 3000;
 
+const EMPTY_SUMMARY: WorldSummary = {
+  started: 0,
+  running: 0,
+  reached_target: 0,
+  failed: 0,
+  average_completion_ms: null,
+};
+
 function formatDuration(ms: number | null): string {
   if (ms == null) {
-    return "—";
+    return "-";
   }
   if (ms < 1000) {
     return `${Math.round(ms)} ms`;
   }
-  return `${(ms / 1000).toFixed(1)} s`;
+  if (ms < 60000) {
+    return `${(ms / 1000).toFixed(1)} s`;
+  }
+  const totalSeconds = Math.round(ms / 1000);
+  return `${Math.floor(totalSeconds / 60)}m ${totalSeconds % 60}s`;
 }
 
 function formatClock(value: string | null): string {
@@ -49,17 +70,6 @@ function formatClock(value: string | null): string {
   });
 }
 
-function elapsedMs(action: WorldAction, now: number): number | null {
-  if (!action.action_started_at) {
-    return null;
-  }
-  const started = new Date(action.action_started_at).getTime();
-  if (Number.isNaN(started)) {
-    return null;
-  }
-  return Math.max(0, now - started);
-}
-
 function statusDotClass(status: string): string {
   if (status === "running") {
     return "bg-amber-500 animate-pulse";
@@ -75,53 +85,50 @@ function statusLabel(status: string): string {
     return "Running";
   }
   if (status === "completed") {
-    return "Completed";
+    return "Reached target";
   }
   return "Failed";
 }
 
-// Only rows with a duration appear in the chart, so ignore running/idle changes.
-function chartSignature(actions: WorldAction[]): string {
-  return JSON.stringify(
-    actions
-      .filter((action) => action.action_duration_ms != null)
-      .map((action) => [
-        action.action_id,
-        action.action_name,
-        action.action_started_at,
-        action.action_status,
-        action.action_duration_ms,
-      ]),
+function summarizeActions(actions: WorldAction[]): WorldSummary {
+  const completed = actions.filter(
+    (action) => action.action_status === "completed",
   );
+  const durations = completed
+    .map((action) => action.action_duration_ms)
+    .filter((value): value is number => value != null);
+  return {
+    started: actions.length,
+    running: actions.filter((action) => action.action_status === "running")
+      .length,
+    reached_target: completed.length,
+    failed: actions.filter((action) => action.action_status === "failed")
+      .length,
+    average_completion_ms:
+      durations.length > 0
+        ? Math.round(
+            durations.reduce((sum, value) => sum + value, 0) /
+              durations.length,
+          )
+        : null,
+  };
 }
 
-// World page: live AI action status with a seaborn bar chart of task durations.
+// World page: live AI action counts and recent Build action history.
 export default function WorldPage() {
   const { pushFlash } = useFlash();
   const [actions, setActions] = useState<WorldAction[]>([]);
+  const [summary, setSummary] = useState<WorldSummary>(EMPTY_SUMMARY);
   const [loading, setLoading] = useState(true);
-  const [chartVersion, setChartVersion] = useState(0);
-  const [now, setNow] = useState(0);
   const [lastUpdated, setLastUpdated] = useState<number | null>(null);
-  // Track the last charted data so polling does not reload the image needlessly.
-  const chartSignatureRef = useRef<string | null>(null);
 
   async function loadActions(showError: boolean) {
     const data = await getJson<WorldResponse>("/api/world/actions?limit=40");
     if (data?.ok) {
       const nextActions = data.actions ?? [];
       setActions(nextActions);
+      setSummary(data.summary ?? summarizeActions(nextActions));
       setLastUpdated(Date.now());
-      const nextSignature = chartSignature(nextActions);
-      // The first image request already reflects the initial data; only refresh
-      // when the completed-action data changes after that.
-      if (
-        chartSignatureRef.current !== null &&
-        nextSignature !== chartSignatureRef.current
-      ) {
-        setChartVersion(Date.now());
-      }
-      chartSignatureRef.current = nextSignature;
     } else if (showError) {
       (data?.errors ?? ["Unable to load world actions."]).forEach((error) =>
         pushFlash(error, "error"),
@@ -144,12 +151,10 @@ export default function WorldPage() {
     const poll = window.setInterval(() => {
       void tick(false);
     }, POLL_INTERVAL_MS);
-    const clock = window.setInterval(() => setNow(Date.now()), 1000);
 
     return () => {
       cancelled = true;
       window.clearInterval(poll);
-      window.clearInterval(clock);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -158,23 +163,6 @@ export default function WorldPage() {
     () => actions.filter((action) => action.action_status === "running"),
     [actions],
   );
-  const completed = useMemo(
-    () => actions.filter((action) => action.action_status === "completed"),
-    [actions],
-  );
-  const failed = useMemo(
-    () => actions.filter((action) => action.action_status === "failed"),
-    [actions],
-  );
-  const averageMs = useMemo(() => {
-    const durations = completed
-      .map((action) => action.action_duration_ms)
-      .filter((value): value is number => value != null);
-    if (durations.length === 0) {
-      return null;
-    }
-    return durations.reduce((sum, value) => sum + value, 0) / durations.length;
-  }, [completed]);
 
   return (
     <div className="flex min-h-viewport flex-col bg-black font-sans leading-normal text-white">
@@ -188,8 +176,9 @@ export default function WorldPage() {
                 World
               </h1>
               <p className="mt-1 max-w-2xl text-sm text-black/55">
-                Live AI actions from your Build runs, with completion times and
-                a clean bar chart of how long each task took.
+                Live AI actions from your Build runs, with how many started,
+                reached their target, failed, and how long completions take on
+                average.
               </p>
             </div>
             <span className="inline-flex items-center gap-2 rounded-full bg-black/[0.05] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-black/60">
@@ -201,18 +190,18 @@ export default function WorldPage() {
           <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-lg bg-black/[0.04] px-4 py-3">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-black/40">
-                Running
+                Actions started
               </p>
               <p className="mt-1 text-2xl font-semibold text-black">
-                {running.length}
+                {summary.started}
               </p>
             </div>
             <div className="rounded-lg bg-black/[0.04] px-4 py-3">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-black/40">
-                Completed
+                Reached target
               </p>
               <p className="mt-1 text-2xl font-semibold text-black">
-                {completed.length}
+                {summary.reached_target}
               </p>
             </div>
             <div className="rounded-lg bg-black/[0.04] px-4 py-3">
@@ -220,94 +209,67 @@ export default function WorldPage() {
                 Failed
               </p>
               <p className="mt-1 text-2xl font-semibold text-black">
-                {failed.length}
+                {summary.failed}
               </p>
             </div>
             <div className="rounded-lg bg-black/[0.04] px-4 py-3">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-black/40">
-                Average time
+                Average completion
               </p>
               <p className="mt-1 text-2xl font-semibold text-black">
-                {averageMs == null ? "—" : formatDuration(averageMs)}
+                {formatDuration(summary.average_completion_ms)}
               </p>
             </div>
           </div>
 
-          <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
-            <div className="min-w-0">
-              <div className="mb-2 flex items-baseline justify-between gap-2">
-                <h2 className="text-sm font-semibold text-black">
-                  Action duration
-                </h2>
-                <span className="text-[11px] text-black/35">
-                  seaborn bar chart
-                </span>
-              </div>
-              <div className="overflow-hidden rounded-lg border border-black/10 bg-white">
-                <img
-                  src={`/api/world/chart.png?t=${chartVersion}`}
-                  alt="Bar chart showing how long each AI action took, in seconds"
-                  className="block h-auto w-full"
-                />
-              </div>
+          <div className="mt-6">
+            <div className="mb-2 flex items-baseline justify-between gap-2">
+              <h2 className="text-sm font-semibold text-black">
+                Running actions
+              </h2>
+              <span className="text-[11px] text-black/35">
+                {summary.running} running
+                {lastUpdated
+                  ? ` · Updated ${formatClock(new Date(lastUpdated).toISOString())}`
+                  : ""}
+              </span>
             </div>
 
-            <div className="min-w-0">
-              <div className="mb-2 flex items-baseline justify-between gap-2">
-                <h2 className="text-sm font-semibold text-black">
-                  Running actions
-                </h2>
-                <span className="text-[11px] text-black/35">
-                  {lastUpdated
-                    ? `Updated ${formatClock(new Date(lastUpdated).toISOString())}`
-                    : "Connecting…"}
-                </span>
-              </div>
-
-              {loading ? (
-                <p className="rounded-lg bg-black/[0.03] px-4 py-6 text-sm text-black/45">
-                  Loading live actions…
-                </p>
-              ) : running.length === 0 ? (
-                <p className="rounded-lg bg-black/[0.03] px-4 py-6 text-sm text-black/45">
-                  No actions are running right now. Run a Build action in
-                  Transcribe to see it here live.
-                </p>
-              ) : (
-                <ul className="flex flex-col gap-2">
-                  {running.map((action) => {
-                    const elapsed = elapsedMs(action, now);
-                    return (
-                      <li
-                        key={action.action_id}
-                        className="rounded-lg border border-black/10 px-4 py-3"
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span
-                                className={`h-2 w-2 shrink-0 rounded-full ${statusDotClass(
-                                  action.action_status,
-                                )}`}
-                              />
-                              <p className="break-words text-sm font-semibold text-black">
-                                {action.action_name}
-                              </p>
-                            </div>
-                            <p className="mt-1 text-[11px] text-black/40">
-                              Started {formatClock(action.action_started_at)}
-                            </p>
-                          </div>
-                          <span className="shrink-0 text-sm font-semibold tabular-nums text-black/70">
-                            {formatDuration(elapsed)}
-                          </span>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
+            {loading ? (
+              <p className="rounded-lg bg-black/[0.03] px-4 py-6 text-sm text-black/45">
+                Loading live actions.
+              </p>
+            ) : running.length === 0 ? (
+              <p className="rounded-lg bg-black/[0.03] px-4 py-6 text-sm text-black/45">
+                No actions are running right now. Run a Build action in
+                Transcribe to see it here live.
+              </p>
+            ) : (
+              <ul className="grid gap-2 lg:grid-cols-2">
+                {running.map((action) => (
+                  <li
+                    key={action.action_id}
+                    className="rounded-lg border border-black/10 px-4 py-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`h-2 w-2 shrink-0 rounded-full ${statusDotClass(
+                            action.action_status,
+                          )}`}
+                        />
+                        <p className="break-words text-sm font-semibold text-black">
+                          {action.action_name}
+                        </p>
+                      </div>
+                      <p className="mt-1 text-[11px] text-black/40">
+                        Started {formatClock(action.action_started_at)}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
 
           <div className="mt-6">
@@ -316,13 +278,13 @@ export default function WorldPage() {
                 Recent actions
               </h2>
               <span className="text-[11px] text-black/35">
-                {actions.length} tracked
+                {actions.length} recent
               </span>
             </div>
 
             {loading ? (
               <p className="rounded-lg bg-black/[0.03] px-4 py-6 text-sm text-black/45">
-                Loading actions…
+                Loading actions.
               </p>
             ) : actions.length === 0 ? (
               <p className="rounded-lg bg-black/[0.03] px-4 py-6 text-sm text-black/45">
@@ -364,11 +326,6 @@ export default function WorldPage() {
                         </p>
                       )}
                     </div>
-                    <span className="shrink-0 text-sm font-semibold tabular-nums text-black/70">
-                      {action.action_status === "running"
-                        ? formatDuration(elapsedMs(action, now))
-                        : formatDuration(action.action_duration_ms)}
-                    </span>
                   </li>
                 ))}
               </ul>
