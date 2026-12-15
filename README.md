@@ -597,9 +597,19 @@ rover-solutions/
 **Build and World tables:** the `build_files` and `world_actions` tables must
 exist in Supabase with service-role grants for persistent Build files and World
 action history. If `world_actions` is missing, World falls back to an in-process
-memory list in development (not shared across Gunicorn workers). The
-`Festre Voice` table also needs
-`grant select, insert, update, delete on public."Festre Voice" to service_role;`.
+memory list in development (not shared across Gunicorn workers).
+
+**Database privileges:** the backend uses the secret (`service_role`) key, which
+bypasses RLS but still needs explicit table grants. Run this once in the
+Supabase SQL Editor (otherwise PostgREST returns `42501 permission denied`):
+
+```sql
+grant select, insert, update, delete on public.notes to service_role;
+grant select, insert, update, delete on public.note_data to service_role;
+grant select, insert, update, delete on public.build_files to service_role;
+grant select, insert, update, delete on public.world_actions to service_role;
+grant select, insert, update, delete on public."Festre Voice" to service_role;
+```
 
 **IP privacy:** Festre never stores raw IP addresses. `ip.ip_address` holds a
 keyed HMAC-SHA256 hash (keyed with `SECRET_KEY`) so repeat visits from the same
