@@ -25,16 +25,16 @@ from .extensions import (
 from .src.routes import (
     api_bp,
     auth_bp,
-    bot_bp,
+    build_bp,
     compression_bp,
     contact_bp,
     frontend_bp,
     login_bp,
     notes_bp,
-    pipelines_bp,
     settings_bp,
     signup_bp,
     voice_bp,
+    world_bp,
 )
 from .src.services.user_services import get_user_by_id
 
@@ -71,8 +71,8 @@ _API_BLUEPRINTS = (
     settings_bp,
     notes_bp,
     voice_bp,
-    bot_bp,
-    pipelines_bp,
+    build_bp,
+    world_bp,
 )
 
 

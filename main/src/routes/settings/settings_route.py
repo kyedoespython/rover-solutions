@@ -13,7 +13,7 @@ from flask_login import current_user
 
 from main.extensions import get_supabase_client, limiter
 from main.src.routes import settings_bp
-from main.src.routes.common import require_login
+from main.src.routes.common import generate_code, parse_timestamp, require_login
 from main.src.services import email_templates
 from main.src.services.email_sender import send_email
 from main.src.services.user_services import (
@@ -27,28 +27,6 @@ from main.src.services.user_services import (
 
 # An email-change code only lives for 10 minutes before it expires.
 EMAIL_CHANGE_TTL = timedelta(minutes=10)
-
-
-# Generate an 8-digit numeric code (same shape as the auth codes).
-def _generate_code():
-    return secrets.randbelow(90_000_000) + 10_000_000
-
-
-# Parse a timestamp string into a timezone-aware datetime, or None.
-def _parse_timestamp(value):
-    if not value:
-        return None
-    if isinstance(value, datetime):
-        parsed = value
-    else:
-        try:
-            parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-        except ValueError:
-            return None
-
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed
 
 
 # --- Routes ----------------------------------------------------------------
@@ -135,7 +113,7 @@ def request_email_change():
             400,
         )
 
-    code = _generate_code()
+    code = generate_code()
     now = datetime.now(timezone.utc)
 
     # Hold the pending change in the server-side session (short-lived) so the
@@ -195,7 +173,7 @@ def confirm_email_change():
             400,
         )
 
-    created_at = _parse_timestamp(pending.get("at"))
+    created_at = parse_timestamp(pending.get("at"))
     if created_at is None or datetime.now(timezone.utc) >= created_at + EMAIL_CHANGE_TTL:
         session.pop("pending_email_change", None)
         return (

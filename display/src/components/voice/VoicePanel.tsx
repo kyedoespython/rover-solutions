@@ -1,11 +1,17 @@
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useAuth } from "../../contexts/auth";
 import { useFlash } from "../../contexts/flash";
 import { deleteJson, getJson, patchForm, postFormData } from "../../lib/api";
+import { primaryButtonClass } from "../ui/controlStyles";
 import { decodeAudioBlob, encodeWavMono16k } from "./audioUtils";
 import { MicrophoneAccessDialog } from "./MicrophoneAccessDialog";
-import { UPLOAD_FORMATS, fileExtension } from "./uploadFormats";
+import {
+  formatSeconds,
+  formatUploadedAt,
+  type Recording,
+  type RecordingsResponse,
+} from "./recordingData";
 
 type RecordingStatus = "idle" | "recording" | "ready";
 
@@ -31,26 +37,6 @@ type UploadResponse = {
   storage?: StorageSummary | null;
 };
 
-type Recording = {
-  voice_id: string;
-  voice_file_path: string | null;
-  voice_author: string | null;
-  voice_title: string | null;
-  voice_description: string | null;
-  voice_recording_length_seconds: number | null;
-  uploaded_at: string | null;
-  // Short-lived signed URL; null when it could not be generated.
-  audio_url: string | null;
-};
-
-type RecordingsResponse = {
-  ok: boolean;
-  recordings: Recording[];
-  signed_url_expires_in?: number;
-};
-
-const primaryButtonClass =
-  "rounded-lg border-0 bg-black px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-50";
 const secondaryButtonClass =
   "rounded-lg border border-black px-4 py-2 text-sm font-semibold text-black transition-colors hover:bg-black hover:text-white disabled:cursor-not-allowed disabled:opacity-50";
 const fieldClass =
@@ -59,28 +45,8 @@ const fieldClass =
 const NAME_MAX_LENGTH = 120;
 const DESCRIPTION_MAX_LENGTH = 500;
 
-function formatSeconds(total: number): string {
-  const minutes = Math.floor(total / 60);
-  const seconds = Math.floor(total % 60);
-  return `${minutes}:${seconds.toString().padStart(2, "0")}`;
-}
-
 function formatMb(value: number): string {
   return `${value.toFixed(1)} MB`;
-}
-
-function formatUploadedAt(value: string | null): string {
-  if (!value) {
-    return "";
-  }
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return "";
-  }
-  return date.toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
 }
 
 export function VoicePanel() {
@@ -124,7 +90,6 @@ export function VoicePanel() {
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   // Monotonic request ids so an older fetch can never overwrite newer data.
   const storageRequestRef = useRef(0);
   const recordingsRequestRef = useRef(0);
@@ -219,6 +184,18 @@ export function VoicePanel() {
   }
 
   function beginRecording(stream: MediaStream) {
+    if (audioUrl) {
+      URL.revokeObjectURL(audioUrl);
+    }
+    setAudioUrl(null);
+    setAudioBlob(null);
+    setTranscript(null);
+    setSavedRecordingId(null);
+    setRecordingName("");
+    setRecordingDescription("");
+    setEditingId(null);
+    setDuration(0);
+
     const recorder = new MediaRecorder(stream);
     mediaRecorderRef.current = recorder;
     chunksRef.current = [];
@@ -291,13 +268,7 @@ export function VoicePanel() {
     // Persist immediately so the recording is in the library (and playable
     // later from any device) without an extra Save step.
     if (user) {
-      await uploadAudio(
-        finalized,
-        filename,
-        durationSeconds,
-        recordingName,
-        recordingDescription,
-      );
+      await uploadAudio(finalized, filename, durationSeconds, "", "");
     }
   }
 
@@ -351,6 +322,7 @@ export function VoicePanel() {
     }
     if (result?.ok) {
       setRecordings(result.recordings ?? []);
+      window.dispatchEvent(new Event("festre:recordings-changed"));
     } else {
       // Keep whatever we already have instead of blanking the list.
       setRecordings((rows) => rows ?? []);
@@ -373,7 +345,7 @@ export function VoicePanel() {
     }
   }
 
-  // Uploads go through /api/voice/upload, which compresses and stores the audio.
+  // Saves go through /api/voice/upload, which compresses and stores the audio.
   async function uploadAudio(
     file: Blob,
     filename: string,
@@ -382,7 +354,7 @@ export function VoicePanel() {
     description = "",
   ) {
     if (!user) {
-      pushFlash("Sign in to upload recordings.", "error");
+      pushFlash("Sign in to save recordings.", "error");
       return;
     }
 
@@ -436,13 +408,13 @@ export function VoicePanel() {
 
         const size = result.size_mb != null ? ` (${formatMb(result.size_mb)})` : "";
         const note = result.compressed ? " after compression" : "";
-        pushFlash(`Recording uploaded${size}${note}.`, "success");
+        pushFlash(`Recording saved${size}${note}.`, "success");
       } else {
-        const errors = result.errors ?? ["Unable to upload the recording."];
+        const errors = result.errors ?? ["Unable to save the recording."];
         errors.forEach((error) => pushFlash(error, "error"));
       }
     } catch {
-      pushFlash("Unable to upload the recording. Please try again.", "error");
+      pushFlash("Unable to save the recording. Please try again.", "error");
     } finally {
       setUploading(false);
     }
@@ -482,22 +454,6 @@ export function VoicePanel() {
     } finally {
       setSaving(false);
     }
-  }
-
-  async function handleFilePicked(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    // Reset so picking the same file again still fires onChange.
-    event.target.value = "";
-    if (!file) {
-      return;
-    }
-
-    if (!UPLOAD_FORMATS.includes(fileExtension(file.name))) {
-      pushFlash(`Upload a ${UPLOAD_FORMATS.join(" or ")} file.`, "error");
-      return;
-    }
-
-    await uploadAudio(file, file.name);
   }
 
   // Update a stored recording's name and description.
@@ -625,229 +581,155 @@ export function VoicePanel() {
   }
 
   const saved = savedRecordingId !== null;
+  const isRecording = status === "recording";
 
   return (
-    <div className="flex h-full min-h-[420px] flex-col gap-4 p-4 text-left sm:p-6">
-      {user && (
-        <div className="flex flex-wrap items-baseline justify-end gap-2">
-          <span className="text-xs text-gray-500">
-            {storage
-              ? `${formatMb(storage.used_mb)} of ${formatMb(storage.quota_mb)} used · ${formatMb(storage.remaining_mb)} free`
-              : "Storage usage unavailable."}
-          </span>
-        </div>
-      )}
-
-      {user && storage && (
-        <div
-          className="h-1.5 w-full overflow-hidden rounded-full bg-gray-200"
-          role="progressbar"
-          aria-valuenow={storage.percent}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-label="Voice storage used"
-        >
-          <div
-            className="h-1.5 rounded-full bg-black"
-            style={{ width: `${Math.min(100, storage.percent)}%` }}
-          />
-        </div>
-      )}
-
-      {user && (
-        <section className="rounded-lg border border-gray-200">
-          <div className="flex items-baseline justify-between gap-2 border-b border-gray-200 px-3 py-2">
-            <h3 className="text-sm font-semibold text-black">Saved recordings</h3>
-            <span className="text-xs text-gray-500">
-              {recordings?.length ?? 0} stored
+    <div className="flex flex-col text-left">
+      {/* Top navigation bar inside the UI with every recording action. */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/10 px-4 py-2.5 sm:px-6">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h2 className="text-base font-semibold leading-tight text-black">
+            Festre Voice
+          </h2>
+          {status === "idle" && (
+            <span className="text-xs text-black/45">
+              Tap the microphone to record.
             </span>
-          </div>
-
-          {recordings === null ? (
-            <p className="px-3 py-3 text-xs text-gray-500">
-              Loading recordings…
-            </p>
-          ) : recordings.length === 0 ? (
-            <p className="px-3 py-3 text-xs text-gray-500">
-              Nothing saved yet. Record or upload audio to get started.
-            </p>
-          ) : (
-            <ul className="divide-y divide-gray-100">
-              {recordings.map((recording) => (
-                <li
-                  key={recording.voice_id}
-                  className="flex flex-col gap-2 px-3 py-3"
-                >
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <span className="text-sm font-semibold text-black">
-                      {recording.voice_title || "Untitled recording"}
-                    </span>
-                    <span className="text-xs text-gray-500">
-                      {recording.voice_recording_length_seconds != null
-                        ? formatSeconds(
-                            recording.voice_recording_length_seconds,
-                          )
-                        : "length unknown"}
-                      {recording.uploaded_at
-                        ? ` · ${formatUploadedAt(recording.uploaded_at)}`
-                        : ""}
-                    </span>
-                  </div>
-
-                  {recording.voice_description && (
-                    <p className="text-xs leading-normal text-gray-500">
-                      {recording.voice_description}
-                    </p>
-                  )}
-
-                  {recording.audio_url ? (
-                    <audio
-                      controls
-                      preload="none"
-                      src={recording.audio_url}
-                      className="w-full"
-                      onError={() => void refreshRecordingUrl(recording.voice_id)}
-                    />
-                  ) : (
-                    <p className="text-xs text-gray-500">
-                      Playback link unavailable.{" "}
-                      <button
-                        type="button"
-                        className="underline"
-                        onClick={() => void refreshRecordingUrl(recording.voice_id)}
-                      >
-                        Retry
-                      </button>
-                    </p>
-                  )}
-
-                  {editingId === recording.voice_id ? (
-                    <div className="flex flex-col gap-2">
-                      <input
-                        className={fieldClass}
-                        type="text"
-                        placeholder="Recording name"
-                        maxLength={NAME_MAX_LENGTH}
-                        value={editName}
-                        onChange={(event) => setEditName(event.target.value)}
-                      />
-                      <textarea
-                        className={`${fieldClass} min-h-[72px] resize-y`}
-                        placeholder="Description (optional)"
-                        maxLength={DESCRIPTION_MAX_LENGTH}
-                        value={editDescription}
-                        onChange={(event) => setEditDescription(event.target.value)}
-                      />
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={() => void saveEditing(recording.voice_id)}
-                          disabled={savingDetails}
-                          className={primaryButtonClass}
-                        >
-                          Save details
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditingId(null)}
-                          disabled={savingDetails}
-                          className={secondaryButtonClass}
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => startEditing(recording)}
-                        className={secondaryButtonClass}
-                      >
-                        Edit details
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void deleteSavedRecording(recording.voice_id)}
-                        className={secondaryButtonClass}
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
           )}
-        </section>
-      )}
+          {status === "recording" && (
+            <span className="flex items-center gap-1.5 text-xs font-medium text-blue-600">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-blue-600" />
+              Recording {formatSeconds(recordingSeconds)}
+            </span>
+          )}
+          {status === "ready" && (
+            <span className="text-xs text-black/45">
+              Length {formatSeconds(duration)}
+            </span>
+          )}
+          {(saving || uploading) && (
+            <span className="text-xs text-black/45">Saving…</span>
+          )}
+        </div>
 
-      {status === "idle" && (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
-          <p className="text-sm text-gray-500">
-            Record a voice note, then play it back, save it, or transcribe it.
-          </p>
-          <button
-            type="button"
-            onClick={openMicrophoneDialog}
-            disabled={!user}
-            title={user ? undefined : "Sign in to record audio."}
-            className="rounded-lg border-0 bg-black px-6 py-3 text-base font-semibold text-white transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Record
-          </button>
-
-          {user ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {status === "recording" && (
+            <button
+              type="button"
+              onClick={stopRecording}
+              className={primaryButtonClass}
+            >
+              Stop
+            </button>
+          )}
+          {status === "ready" && (
             <>
-              <span className="text-xs text-gray-400">or</span>
-              <label
-                className={`cursor-pointer rounded-lg border border-black px-6 py-3 text-base font-semibold text-black transition-colors hover:bg-black hover:text-white ${
-                  uploading ? "pointer-events-none opacity-50" : ""
-                }`}
+              <button
+                type="button"
+                onClick={togglePlayback}
+                className={secondaryButtonClass}
               >
-                {uploading ? "Uploading…" : `Upload ${UPLOAD_FORMATS.join(" / ")}`}
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept={UPLOAD_FORMATS.join(",")}
-                  className="hidden"
-                  onChange={(event) => void handleFilePicked(event)}
-                  disabled={uploading}
-                />
-              </label>
+                {isPlaying ? "Pause" : "Play"}
+              </button>
+              <button
+                type="button"
+                onClick={downloadWav}
+                className={secondaryButtonClass}
+              >
+                Download .wav
+              </button>
+              <button
+                type="button"
+                onClick={() => void saveRecording()}
+                disabled={saving || uploading || !user}
+                title={user ? undefined : "Sign in to save recordings."}
+                className={primaryButtonClass}
+              >
+                {saving || uploading ? "Saving…" : "Save"}
+              </button>
+              <button
+                type="button"
+                onClick={() => void transcribe()}
+                disabled={transcribing || !user}
+                title={user ? undefined : "Sign in to transcribe recordings."}
+                className={primaryButtonClass}
+              >
+                {transcribing ? "Transcribing…" : "Transcribe"}
+              </button>
+              <button
+                type="button"
+                onClick={() => void deleteRecording()}
+                disabled={saving || uploading}
+                className={secondaryButtonClass}
+              >
+                {saved ? "Delete" : "Discard"}
+              </button>
             </>
-          ) : (
-            <p className="text-xs text-gray-400">
-              Sign in to record, upload files, save recordings, or transcribe
-              audio.
-            </p>
           )}
         </div>
-      )}
+      </div>
 
-      {status === "recording" && (
-        <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
-          <span className="flex items-center gap-2 text-sm text-gray-600">
-            <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-red-500" />
-            Recording {formatSeconds(recordingSeconds)}
-          </span>
-          <button
-            type="button"
-            onClick={stopRecording}
-            className="rounded-lg border border-black px-6 py-3 text-base font-semibold text-black transition-colors hover:bg-black hover:text-white"
+      {/* Microphone toggle: grows and turns blue while recording. */}
+      <div className="flex flex-col items-center justify-center gap-4 px-4 py-10 text-center sm:px-6">
+        <button
+          type="button"
+          onClick={isRecording ? stopRecording : openMicrophoneDialog}
+          disabled={!user}
+          aria-pressed={isRecording}
+          aria-label={isRecording ? "Stop recording" : "Start recording"}
+          title={
+            user
+              ? isRecording
+                ? "Stop recording"
+                : "Start recording"
+              : "Sign in to record audio."
+          }
+          className={`flex items-center justify-center rounded-full border-2 transition-all duration-300 ease-out disabled:cursor-not-allowed disabled:opacity-40 ${
+            isRecording
+              ? "h-32 w-32 border-blue-600 bg-blue-50 text-blue-600 shadow-[0_0_0_10px_rgba(37,99,235,0.08)]"
+              : "h-20 w-20 border-black bg-white text-black hover:scale-105"
+          }`}
+        >
+          <svg
+            className={`transition-all duration-300 ${
+              isRecording ? "h-14 w-14" : "h-9 w-9"
+            }`}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
           >
-            Stop
-          </button>
-        </div>
-      )}
+            <rect x="9" y="2" width="6" height="12" rx="3" />
+            <path d="M5 10a7 7 0 0 0 14 0" />
+            <path d="M12 17v4" />
+            <path d="M8 21h8" />
+          </svg>
+        </button>
+
+        <p
+          className={`text-sm ${
+            isRecording ? "font-medium text-blue-600" : "text-black/50"
+          }`}
+        >
+          {!user
+            ? "Sign in to record audio."
+            : isRecording
+              ? "Recording… tap the microphone to stop."
+              : status === "ready"
+                ? "Tap the microphone to start a new recording."
+                : "Tap the microphone to start recording."}
+        </p>
+      </div>
 
       {status === "ready" && (
-        <div className="flex flex-1 flex-col gap-4">
+        <div className="flex flex-col gap-3 border-t border-black/10 px-4 py-4 sm:px-6">
           <audio
             ref={audioRef}
             src={audioUrl ?? undefined}
-            controls
-            className="w-full"
+            className="hidden"
             onPlay={() => setIsPlaying(true)}
             onPause={() => setIsPlaying(false)}
             onEnded={() => setIsPlaying(false)}
@@ -858,8 +740,6 @@ export function VoicePanel() {
               }
             }}
           />
-
-          <p className="text-xs text-gray-500">Length {formatSeconds(duration)}</p>
 
           <div className="grid gap-2">
             <input
@@ -879,43 +759,178 @@ export function VoicePanel() {
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={togglePlayback} className={secondaryButtonClass}>
-              {isPlaying ? "Pause" : "Play"}
-            </button>
-            <button type="button" onClick={downloadWav} className={secondaryButtonClass}>
-              Download .wav
-            </button>
-            <button
-              type="button"
-              onClick={() => void saveRecording()}
-              disabled={saving || uploading || !user}
-              title={user ? undefined : "Sign in to save recordings."}
-              className={primaryButtonClass}
-            >
-              {saving || uploading ? "Saving…" : "Save"}
-            </button>
-            <button
-              type="button"
-              onClick={() => void transcribe()}
-              disabled={transcribing || !user}
-              title={user ? undefined : "Sign in to transcribe recordings."}
-              className={primaryButtonClass}
-            >
-              {transcribing ? "Transcribing…" : "Transcribe"}
-            </button>
-            <button type="button" onClick={() => void deleteRecording()} disabled={saving || uploading} className={secondaryButtonClass}>
-              {saved ? "Delete" : "Discard"}
-            </button>
-          </div>
-
           {transcript != null && (
-            <div className="rounded-lg bg-gray-50 p-3">
+            <div className="border border-black/10 bg-black/[0.02] p-3">
               <p className="mb-1 text-sm font-semibold text-black">Transcript</p>
-              <p className="whitespace-pre-wrap text-sm text-gray-700">{transcript}</p>
+              <p className="whitespace-pre-wrap text-sm text-black/70">
+                {transcript}
+              </p>
             </div>
           )}
         </div>
+      )}
+
+      {user && (
+        <section className="border-t border-black/10">
+          <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-black/10 px-4 py-2 sm:px-6">
+            <h3 className="text-sm font-semibold text-black">
+              Saved recordings
+              <span className="ml-2 text-xs font-normal text-black/45">
+                {recordings?.length ?? 0} stored
+              </span>
+            </h3>
+            <span className="text-xs text-black/45">
+              {storage
+                ? `${formatMb(storage.used_mb)} of ${formatMb(storage.quota_mb)} used · ${formatMb(storage.remaining_mb)} free`
+                : "Storage usage unavailable."}
+            </span>
+          </div>
+
+          {storage && (
+            <div className="px-4 pt-2 sm:px-6">
+              <div
+                className="h-1 w-full overflow-hidden bg-black/10"
+                role="progressbar"
+                aria-valuenow={storage.percent}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label="Voice storage used"
+              >
+                <div
+                  className="h-1 bg-black"
+                  style={{ width: `${Math.min(100, storage.percent)}%` }}
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="px-4 py-3 sm:px-6">
+            {recordings === null ? (
+              <p className="text-xs text-black/50">Loading recordings…</p>
+            ) : recordings.length === 0 ? (
+              <p className="text-xs text-black/50">
+                Nothing saved yet. Record audio to get started.
+              </p>
+            ) : (
+              <ul className="divide-y divide-black/10">
+                {recordings.map((recording) => (
+                  <li
+                    key={recording.voice_id}
+                    className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0"
+                  >
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <span className="text-sm font-semibold text-black">
+                        {recording.voice_title || "Untitled recording"}
+                      </span>
+                      <span className="text-xs text-black/50">
+                        {recording.voice_recording_length_seconds != null
+                          ? formatSeconds(
+                              recording.voice_recording_length_seconds,
+                            )
+                          : "length unknown"}
+                        {recording.uploaded_at
+                          ? ` · ${formatUploadedAt(recording.uploaded_at)}`
+                          : ""}
+                      </span>
+                    </div>
+
+                    {recording.voice_description && (
+                      <p className="text-xs leading-normal text-black/50">
+                        {recording.voice_description}
+                      </p>
+                    )}
+
+                    {recording.audio_url ? (
+                      <audio
+                        controls
+                        preload="none"
+                        src={recording.audio_url}
+                        className="w-full"
+                        onError={() =>
+                          void refreshRecordingUrl(recording.voice_id)
+                        }
+                      />
+                    ) : (
+                      <p className="text-xs text-black/50">
+                        Playback link unavailable.{" "}
+                        <button
+                          type="button"
+                          className="underline"
+                          onClick={() =>
+                            void refreshRecordingUrl(recording.voice_id)
+                          }
+                        >
+                          Retry
+                        </button>
+                      </p>
+                    )}
+
+                    {editingId === recording.voice_id ? (
+                      <div className="flex flex-col gap-2">
+                        <input
+                          className={fieldClass}
+                          type="text"
+                          placeholder="Recording name"
+                          maxLength={NAME_MAX_LENGTH}
+                          value={editName}
+                          onChange={(event) => setEditName(event.target.value)}
+                        />
+                        <textarea
+                          className={`${fieldClass} min-h-[72px] resize-y`}
+                          placeholder="Description (optional)"
+                          maxLength={DESCRIPTION_MAX_LENGTH}
+                          value={editDescription}
+                          onChange={(event) =>
+                            setEditDescription(event.target.value)
+                          }
+                        />
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void saveEditing(recording.voice_id)
+                            }
+                            disabled={savingDetails}
+                            className={primaryButtonClass}
+                          >
+                            Save details
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingId(null)}
+                            disabled={savingDetails}
+                            className={secondaryButtonClass}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => startEditing(recording)}
+                          className={secondaryButtonClass}
+                        >
+                          Edit details
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void deleteSavedRecording(recording.voice_id)
+                          }
+                          className={secondaryButtonClass}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </section>
       )}
 
       <MicrophoneAccessDialog

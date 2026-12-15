@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 import re
+import uuid
 from datetime import datetime, timezone
 
 from flask import current_app
@@ -205,6 +206,53 @@ def authenticate_user(email, password) -> Accounts | None:
         return None
 
     return user
+
+
+def record_login(user) -> None:
+    # Store one row in the "logins" table for a successful sign-in. Best
+    # effort like IP bookkeeping: never block login if tracking fails.
+    if user is None:
+        return
+
+    client = get_supabase_client()
+    if client is None:
+        return
+
+    try:
+        client.table("logins").insert(
+            {
+                "login_id": str(uuid.uuid4()),
+                "user_id": user.id,
+                "logged_in_at": datetime.now(timezone.utc).isoformat(),
+                "login_attempts": 1,
+            }
+        ).execute()
+    except Exception as exc:
+        current_app.logger.error("Failed to record the login: %s", exc)
+
+
+def record_signup(user, successful=True) -> None:
+    # Store one row in the "signups" table for an account creation attempt.
+    # Best effort: never block signup if tracking fails.
+    if user is None:
+        return
+
+    client = get_supabase_client()
+    if client is None:
+        return
+
+    try:
+        client.table("signups").insert(
+            {
+                "signup_id": str(uuid.uuid4()),
+                "user_id": user.id,
+                "signed_up_at": datetime.now(timezone.utc).isoformat(),
+                "signup_attempts": 1,
+                "successful_signup": bool(successful),
+            }
+        ).execute()
+    except Exception as exc:
+        current_app.logger.error("Failed to record the signup: %s", exc)
 
 
 def update_user_ip(user, ip_address) -> None:

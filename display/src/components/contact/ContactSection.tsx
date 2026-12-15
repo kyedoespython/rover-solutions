@@ -1,8 +1,8 @@
-// Contact section for the home page, styled after a clean editorial contact
-// layout: a large centered heading, an email line, then a minimal form.
+// Contact page content, styled after a clean editorial contact layout: a
+// centered heading + email block stacked above a centered form so the whole
+// page fits in the viewport without scrolling.
 //
-// The standalone /contact page was removed; this section lives on the home page
-// as its own centred section and posts to the same /api/contact endpoint.
+// Rendered by the standalone /contact page and posts to /api/contact.
 import { useState, type SubmitEvent } from "react";
 
 import { useAuth } from "../../contexts/auth";
@@ -13,14 +13,14 @@ import { postForm } from "../../lib/api";
 const SUBJECT_MAX_LENGTH = 200;
 const MESSAGE_MAX_LENGTH = 5000;
 
-// Public contact address shown under the heading.
+// Public contact address shown above the form.
 const CONTACT_EMAIL = "hello@rover-solutions.com";
 
 // Minimal editorial field: transparent with a hairline bottom border.
 const fieldClass =
-  "w-full border-0 border-b border-white/30 bg-transparent px-0 py-2 text-[15px] text-white placeholder:text-white/40 outline-none transition-colors focus:border-white";
+  "w-full border-0 border-b border-white/30 bg-transparent px-0 py-1.5 text-sm text-white placeholder:text-white/40 outline-none transition-colors focus:border-white";
 
-// Contact section rendered further down on the home page.
+// Centered, stacked contact section sized to fit inside the viewport.
 export function ContactSection() {
   const { user } = useAuth();
   const { pushFlash } = useFlash();
@@ -68,9 +68,9 @@ export function ContactSection() {
   }
 
   return (
-    <section className="mx-auto w-full max-w-[720px] px-6 pb-20 pt-4 text-center sm:px-8">
-      {/* Hero heading: split across three lines like the reference layout. */}
-      <h2 className="text-[40px] font-semibold leading-[1.05] tracking-tight sm:text-[56px]">
+    <section className="mx-auto w-full max-w-xl text-center">
+      {/* Hero heading stacked above the contact details and form. */}
+      <h2 className="text-[26px] font-semibold leading-[1.05] tracking-tight sm:text-[32px] lg:text-[38px]">
         Hello.
         <br />
         Let&apos;s work together
@@ -79,29 +79,26 @@ export function ContactSection() {
       </h2>
 
       {/* Email-first call to action. */}
-      <p className="mt-10 text-[15px] text-white/60">
+      <p className="mt-3 text-xs text-white/60 sm:mt-4 sm:text-sm">
         For questions and project inquiries, please email:
       </p>
       <a
         href={`mailto:${CONTACT_EMAIL}`}
-        className="mt-2 inline-block text-[24px] font-semibold text-white underline-offset-4 hover:underline sm:text-[30px]"
+        className="mt-1 inline-block text-lg font-semibold text-white underline-offset-4 hover:underline sm:text-xl lg:text-2xl"
       >
         {CONTACT_EMAIL}
       </a>
-      <p className="mt-6 text-[15px] text-white/60">
+      <p className="mt-2 text-xs text-white/60 sm:mt-3 sm:text-sm">
         or send a message via this form
       </p>
 
-      {/* Contact form. */}
-      <h3 className="mt-14 text-[13px] font-semibold uppercase tracking-[0.16em] text-white/60">
-        Contact
-      </h3>
+      {/* Contact form: centered below the text. */}
       <form
-        className="mt-6 flex flex-col gap-7 text-left"
+        className="mx-auto mt-4 flex w-full max-w-md flex-col gap-3 text-left sm:mt-5 sm:gap-4"
         onSubmit={handleSubmit}
       >
-        <div className="grid grid-cols-1 gap-7 sm:grid-cols-2">
-          <label className="flex flex-col gap-1 text-[13px] text-white/60">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4">
+          <label className="flex min-w-0 flex-col gap-1 text-xs text-white/60">
             First Name
             <input
               className={fieldClass}
@@ -113,7 +110,7 @@ export function ContactSection() {
               maxLength={SUBJECT_MAX_LENGTH}
             />
           </label>
-          <label className="flex flex-col gap-1 text-[13px] text-white/60">
+          <label className="flex min-w-0 flex-col gap-1 text-xs text-white/60">
             Last Name
             <input
               className={fieldClass}
@@ -127,7 +124,7 @@ export function ContactSection() {
           </label>
         </div>
 
-        <label className="flex flex-col gap-1 text-[13px] text-white/60">
+        <label className="flex flex-col gap-1 text-xs text-white/60">
           Email
           <input
             className={fieldClass}
@@ -140,10 +137,10 @@ export function ContactSection() {
           />
         </label>
 
-        <label className="flex flex-col gap-1 text-[13px] text-white/60">
+        <label className="flex flex-col gap-1 text-xs text-white/60">
           Write a message
           <textarea
-            className={`${fieldClass} min-h-[120px] resize-y`}
+            className={`${fieldClass} min-h-[72px] resize-none`}
             name="message"
             maxLength={MESSAGE_MAX_LENGTH}
             value={message}
@@ -152,23 +149,21 @@ export function ContactSection() {
           />
         </label>
 
-        <button
-          className="mx-auto rounded-full bg-white px-10 py-3.5 text-sm font-semibold text-black transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-50"
-          type="submit"
-          disabled={submitting}
-        >
-          {submitting ? "Sending…" : "Submit"}
-        </button>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <button
+            className="rounded-full bg-white px-8 py-2.5 text-sm font-semibold text-black transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-50"
+            type="submit"
+            disabled={submitting}
+          >
+            {submitting ? "Sending…" : "Submit"}
+          </button>
+          {submitted && (
+            <p className="text-sm font-semibold text-white">
+              Thanks for submitting!
+            </p>
+          )}
+        </div>
       </form>
-
-      {/* Inline confirmation shown once the message has been accepted. */}
-      {submitted && (
-        <p className="mt-8 text-[15px] font-semibold text-white">
-          Thanks for submitting!
-        </p>
-      )}
-
-
     </section>
   );
 }

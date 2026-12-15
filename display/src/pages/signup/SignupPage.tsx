@@ -76,9 +76,6 @@ export default function SignupPage() {
 
       <main className="m-auto w-full max-w-[420px] px-6 py-12 text-center sm:px-10 sm:py-14">
         <h1 className={headingClass}>Create an account</h1>
-        <p className="mt-3 text-[15px] text-white/60">
-          Start analysing your data out loud.
-        </p>
 
         <form className="mt-8 flex flex-col gap-[18px]" onSubmit={handleSubmit}>
           <input

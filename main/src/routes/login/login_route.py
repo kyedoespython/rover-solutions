@@ -6,7 +6,11 @@ from flask_login import current_user, login_user
 
 from main.extensions import limiter
 from main.src.routes import login_bp
-from main.src.services.user_services import authenticate_user, update_user_ip
+from main.src.services.user_services import (
+    authenticate_user,
+    record_login,
+    update_user_ip,
+)
 
 
 # Only allow redirects back to this application.
@@ -29,9 +33,11 @@ def _is_safe_next_url(target):
 @limiter.limit("10 per minute", methods=["POST"])
 def handle_login():
     if current_user.is_authenticated:
+        # Treat a repeat login as a normal success so clients do not surface
+        # an "already logged in" notice right after signing in.
         return jsonify(
             ok=True,
-            message="You are already logged in.",
+            message="You have been logged in successfully.",
             category="success",
             redirect="/",
         )
@@ -47,6 +53,7 @@ def handle_login():
         current_app.session_interface.regenerate(session)
         login_user(user, remember=remember)
         update_user_ip(user, get_remote_address())
+        record_login(user)
 
         next_url = request.args.get("next") or request.form.get("next")
         redirect_to = next_url if _is_safe_next_url(next_url) else "/"

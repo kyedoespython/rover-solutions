@@ -31,13 +31,9 @@ services:
         value: "Festre <no-reply@rover-solutions.com>"
       - key: GROQ_API_KEY_WHISPER
         sync: false
-      - key: GROQ_API_KEY_OSS
+      - key: GROQ_API_KEY_AI
         sync: false
-      - key: KAGGLE_API_KEY
-        sync: false
-      - key: BOT_MODEL
-        value: openai/gpt-oss-120b
-      - key: PIPELINES_MODEL
+      - key: BUILD_MODEL
         value: openai/gpt-oss-120b
       - key: TRUSTED_HOSTS
         sync: false

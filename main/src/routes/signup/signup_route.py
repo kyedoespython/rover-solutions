@@ -8,6 +8,7 @@ from main.src.routes import signup_bp
 from main.src.services.user_services import (
     ValidationError,
     create_user,
+    record_signup,
     update_user_ip,
     validate_signup_form,
 )
@@ -38,6 +39,7 @@ def handle_signup():
 
     # Link the new account to the request's (hashed) IP address.
     update_user_ip(user, get_remote_address())
+    record_signup(user)
 
     # Let this browser request its first auth code before logging in. The
     # marker is short-lived and read by the auth-code endpoints.

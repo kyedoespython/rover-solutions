@@ -83,6 +83,18 @@
   }
 }
 
+/* Fixed full-height layout for the Tools workspace, so the page itself never
+   scrolls while the active tool can scroll inside its own panel. */
+@utility h-viewport {
+  height: 100vh;
+}
+
+@supports (height: 100dvh) {
+  .h-viewport {
+    height: 100dvh;
+  }
+}
+
 /* --- Light theme ---------------------------------------------------------
    Tailwind exposes black/white and the gray scale as CSS variables, and every
    utility references them. Re-pointing those variables inverts the UI

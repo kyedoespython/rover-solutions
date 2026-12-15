@@ -1,69 +1,134 @@
-# Notes API routes for a logged-in user's private notes.
+# Notes API routes backed by the Supabase "notes" and "note_data" tables.
 #
-# Notes are kept in the user's server-side session (no extra database table),
-# keyed per account. Simplest possible persistence; swap _user_notes() storage
-# for a `notes` table (e.g. Supabase client.table("notes")) when durable,
-# cross-session persistence is wanted.
-#
-# Fixes vs. the original scaffolding:
-# - `print(...)` returns None; Flask needs a real response (jsonify(...)).
-# - Unused imports (json) don't help; return structured JSON instead.
-# - Add require_login(); don't rely only on hiding the page in React.
-# - Register `notes_bp` in main/__init__.py or every route 404s.
-# - `session.modified = True` is required after mutating nested session data.
-import secrets
+# Each note belongs to the signed-in account. The notes row holds the title,
+# description and content; its matching note_data row holds the created and
+# edited timestamps keyed by the same note_id.
+
+import uuid
 from datetime import datetime, timezone
 
-from flask import jsonify, request, session
+from flask import current_app, jsonify, request
 from flask_login import current_user
 
-from main.extensions import limiter
+from main.extensions import get_supabase_client, limiter
 from main.src.routes import notes_bp
-from main.src.routes.common import require_login
+from main.src.routes.common import parse_timestamp, require_login
 
-# Session key holding { user_id: [ {id, text, created_at}, ... ] }.
-_NOTES_SESSION_KEY = "user_notes"
+NOTES_TABLE = "notes"
+NOTE_DATA_TABLE = "note_data"
 
-# Hard caps so one session can't grow unboundedly.
-_MAX_NOTES_PER_USER = 200
-_MAX_NOTE_LENGTH = 2000
-
-
-# Session key holding all notes for every user in this session.
-def _all_notes() -> dict:
-    return session.setdefault(_NOTES_SESSION_KEY, {})
+TITLE_MAX_LENGTH = 200
+DESCRIPTION_MAX_LENGTH = 500
+CONTENT_MAX_LENGTH = 50000
+MAX_NOTES_PER_USER = 200
 
 
-# The current user's note list inside the shared session dict.
-def _user_notes() -> list[dict]:
-    user_id = str(current_user.get_id())
-    return _all_notes().setdefault(user_id, [])
+# --- Helpers ---------------------------------------------------------------
 
 
-# Mark the session dirty so nested mutations are re-saved.
-def _touch_session() -> None:
-    session.modified = True
+def _is_uuid(value) -> bool:
+    try:
+        uuid.UUID(str(value))
+    except (ValueError, TypeError, AttributeError):
+        return False
+    return True
+
+
+def _is_unique_violation(exc) -> bool:
+    return getattr(exc, "code", None) == "23505" or "23505" in str(exc)
+
+
+def _validate_fields(form):
+    title = (form.get("title") or "").strip()
+    description = (form.get("description") or "").strip()
+    content = (form.get("content") or "").strip()
+
+    if not title:
+        return None, "Please enter a note title."
+    if len(title) > TITLE_MAX_LENGTH:
+        return None, f"Titles must be {TITLE_MAX_LENGTH} characters or fewer."
+    if len(description) > DESCRIPTION_MAX_LENGTH:
+        return (
+            None,
+            f"Descriptions must be {DESCRIPTION_MAX_LENGTH} characters or fewer.",
+        )
+    if len(content) > CONTENT_MAX_LENGTH:
+        return None, f"Notes must be {CONTENT_MAX_LENGTH} characters or fewer."
+
+    return {
+        "note_title": title,
+        "note_description": description or None,
+        "note_content": content or None,
+    }, None
+
+
+def _serialize_note(note, timing=None):
+    timing = timing or {}
+    return {
+        "note_id": note.get("note_id"),
+        "note_title": note.get("note_title"),
+        "note_description": note.get("note_description"),
+        "note_content": note.get("note_content"),
+        "note_author": note.get("note_author"),
+        "note_created_at": timing.get("note_created_at"),
+        "note_edited_at": timing.get("note_edited_at"),
+    }
 
 
 # --- Routes ----------------------------------------------------------------
 
 
-# List the current user's notes, newest first.
+# List the signed-in user's notes, newest first.
 @notes_bp.get("/notes")
 def list_notes():
     denied = require_login()
     if denied:
         return denied
 
-    notes = sorted(
-        _user_notes(),
-        key=lambda note: note.get("created_at", ""),
+    client = get_supabase_client()
+    if client is None:
+        return jsonify(ok=False, errors=["Unable to load your notes."]), 500
+
+    try:
+        rows = (
+            client.table(NOTES_TABLE)
+            .select("*")
+            .eq("user_id", current_user.get_id())
+            .execute()
+            .data
+            or []
+        )
+    except Exception as exc:
+        current_app.logger.error("Failed to load notes: %s", exc)
+        return jsonify(ok=False, errors=["Unable to load your notes."]), 500
+
+    timing = {}
+    note_ids = [row.get("note_id") for row in rows if row.get("note_id")]
+    if note_ids:
+        try:
+            timing_rows = (
+                client.table(NOTE_DATA_TABLE)
+                .select("note_id,note_created_at,note_edited_at")
+                .in_("note_id", note_ids)
+                .execute()
+                .data
+                or []
+            )
+            timing = {row.get("note_id"): row for row in timing_rows}
+        except Exception as exc:
+            # Timestamps are metadata; notes should still load without them.
+            current_app.logger.error("Failed to load note timestamps: %s", exc)
+
+    notes = [_serialize_note(row, timing.get(row.get("note_id"))) for row in rows]
+    notes.sort(
+        key=lambda note: parse_timestamp(note.get("note_created_at"))
+        or datetime.min.replace(tzinfo=timezone.utc),
         reverse=True,
     )
     return jsonify(ok=True, notes=notes)
 
 
-# Add a new note from the "text" form field.
+# Create a note and its matching note_data timestamp row.
 @notes_bp.post("/notes")
 @limiter.limit("30 per minute", methods=["POST"])
 def create_note():
@@ -71,58 +136,193 @@ def create_note():
     if denied:
         return denied
 
-    text = (request.form.get("text") or "").strip()
-    if not text:
-        return jsonify(ok=False, errors=["Please enter a note."]), 400
-    if len(text) > _MAX_NOTE_LENGTH:
-        return (
-            jsonify(
-                ok=False,
-                errors=[f"Notes are limited to {_MAX_NOTE_LENGTH} characters."],
-            ),
-            400,
-        )
+    fields, error = _validate_fields(request.form)
+    if error:
+        return jsonify(ok=False, errors=[error]), 400
 
-    notes = _user_notes()
-    if len(notes) >= _MAX_NOTES_PER_USER:
-        return (
-            jsonify(
-                ok=False,
-                errors=["You have too many notes; delete some first."],
-            ),
-            400,
-        )
+    client = get_supabase_client()
+    if client is None:
+        return jsonify(ok=False, errors=["Unable to save your note."]), 500
 
-    note = {
-        "id": secrets.token_hex(8),
-        "text": text,
-        "created_at": datetime.now(timezone.utc).isoformat(),
+    try:
+        count = (
+            client.table(NOTES_TABLE)
+            .select("note_id", count="exact")
+            .eq("user_id", current_user.get_id())
+            .limit(0)
+            .execute()
+        )
+        if (count.count or 0) >= MAX_NOTES_PER_USER:
+            return (
+                jsonify(
+                    ok=False,
+                    errors=["You have too many notes; delete some first."],
+                ),
+                400,
+            )
+    except Exception:
+        # The count is a safety cap; continue if PostgREST cannot report it.
+        pass
+
+    note_id = str(uuid.uuid4())
+    now = datetime.now(timezone.utc).isoformat()
+    row = {
+        "note_id": note_id,
+        "user_id": current_user.get_id(),
+        "note_author": getattr(current_user, "username", None),
+        "note_title": fields["note_title"],
+        "note_description": fields["note_description"],
+        "note_content": fields["note_content"],
+        "note_data": None,
     }
-    notes.append(note)
-    _touch_session()
 
-    return jsonify(ok=True, message="Note added.", note=note)
+    try:
+        inserted = (
+            client.table(NOTES_TABLE).insert(row).execute().data or [row]
+        )[0]
+        client.table(NOTE_DATA_TABLE).insert(
+            {
+                "note_id": note_id,
+                "note_created_at": now,
+                "note_edited_at": None,
+            }
+        ).execute()
+    except Exception as exc:
+        if _is_unique_violation(exc):
+            return (
+                jsonify(
+                    ok=False,
+                    errors=["A note with that title already exists."],
+                ),
+                400,
+            )
+        current_app.logger.error("Failed to save the note: %s", exc)
+        # Do not leave a notes row without its note_data row behind.
+        try:
+            client.table(NOTES_TABLE).delete().eq("note_id", note_id).execute()
+        except Exception:
+            pass
+        return jsonify(ok=False, errors=["Unable to save your note."]), 500
+
+    timing = {"note_created_at": now, "note_edited_at": None}
+    return jsonify(
+        ok=True,
+        message="Note added.",
+        note=_serialize_note(inserted, timing),
+    )
 
 
-# Delete one of the current user's notes by id (form field "note_id").
-@notes_bp.post("/notes/delete")
-@limiter.limit("30 per minute", methods=["POST"])
-def delete_note():
+# Update one of the signed-in user's notes.
+@notes_bp.patch("/notes/<note_id>")
+@limiter.limit("30 per minute", methods=["PATCH"])
+def update_note(note_id):
     denied = require_login()
     if denied:
         return denied
 
-    note_id = (request.form.get("note_id") or "").strip()
-    if not note_id:
-        return jsonify(ok=False, errors=["Missing note id."]), 400
-
-    notes = _user_notes()
-    kept = [note for note in notes if note.get("id") != note_id]
-    if len(kept) == len(notes):
+    if not _is_uuid(note_id):
         return jsonify(ok=False, errors=["Note not found."]), 404
 
-    # Replace contents in place so the per-user list object stays shared.
-    notes[:] = kept
-    _touch_session()
+    fields, error = _validate_fields(request.form)
+    if error:
+        return jsonify(ok=False, errors=[error]), 400
+
+    client = get_supabase_client()
+    if client is None:
+        return jsonify(ok=False, errors=["Unable to update your note."]), 500
+
+    try:
+        updated = (
+            client.table(NOTES_TABLE)
+            .update(fields)
+            .eq("note_id", note_id)
+            .eq("user_id", current_user.get_id())
+            .execute()
+            .data
+            or []
+        )
+    except Exception as exc:
+        if _is_unique_violation(exc):
+            return (
+                jsonify(
+                    ok=False,
+                    errors=["A note with that title already exists."],
+                ),
+                400,
+            )
+        current_app.logger.error("Failed to update the note: %s", exc)
+        return jsonify(ok=False, errors=["Unable to update your note."]), 500
+
+    if not updated:
+        return jsonify(ok=False, errors=["Note not found."]), 404
+
+    edited_at = datetime.now(timezone.utc).isoformat()
+    try:
+        changed = (
+            client.table(NOTE_DATA_TABLE)
+            .update({"note_edited_at": edited_at})
+            .eq("note_id", note_id)
+            .execute()
+            .data
+            or []
+        )
+        if not changed:
+            client.table(NOTE_DATA_TABLE).insert(
+                {
+                    "note_id": note_id,
+                    "note_created_at": edited_at,
+                    "note_edited_at": edited_at,
+                }
+            ).execute()
+    except Exception as exc:
+        current_app.logger.error("Failed to update the note timestamp: %s", exc)
+
+    return jsonify(
+        ok=True,
+        message="Note updated.",
+        note=_serialize_note(updated[0]),
+    )
+
+
+# Delete one of the signed-in user's notes and its note_data row.
+@notes_bp.delete("/notes/<note_id>")
+@limiter.limit("30 per minute", methods=["DELETE"])
+def delete_note(note_id):
+    denied = require_login()
+    if denied:
+        return denied
+
+    if not _is_uuid(note_id):
+        return jsonify(ok=False, errors=["Note not found."]), 404
+
+    client = get_supabase_client()
+    if client is None:
+        return jsonify(ok=False, errors=["Unable to delete your note."]), 500
+
+    try:
+        owned = (
+            client.table(NOTES_TABLE)
+            .select("note_id")
+            .eq("note_id", note_id)
+            .eq("user_id", current_user.get_id())
+            .execute()
+            .data
+            or []
+        )
+    except Exception as exc:
+        current_app.logger.error("Failed to look up the note: %s", exc)
+        return jsonify(ok=False, errors=["Unable to delete your note."]), 500
+
+    if not owned:
+        return jsonify(ok=False, errors=["Note not found."]), 404
+
+    try:
+        client.table(NOTE_DATA_TABLE).delete().eq("note_id", note_id).execute()
+        client.table(NOTES_TABLE).delete().eq("note_id", note_id).eq(
+            "user_id", current_user.get_id()
+        ).execute()
+    except Exception as exc:
+        current_app.logger.error("Failed to delete the note: %s", exc)
+        return jsonify(ok=False, errors=["Unable to delete your note."]), 500
 
     return jsonify(ok=True, message="Note deleted.")

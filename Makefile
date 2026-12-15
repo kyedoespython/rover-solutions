@@ -18,7 +18,6 @@ help:
 
 install:
 	pip install -r requirements.txt
-	pip install -r requirements-dev.txt 2>/dev/null || true
 
 run:
 	flask --app main run --host=127.0.0.1 --port=5000 --debug

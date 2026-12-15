@@ -20,17 +20,17 @@ settings_bp = Blueprint("settings", __name__)
 # This route is for the Festre Voice section in the home page
 voice_bp = Blueprint("voice", __name__)
 
-# Festre Bot route with ai integration
-bot_bp = Blueprint("bot", __name__)
+# Notes route for handling user notes
+notes_bp = Blueprint("notes", __name__)
 
-# This route is for handling data set inputs via kaggle, etc and transforming them
-pipelines_bp = Blueprint("pipelines", __name__)
+# Build route for markdown instruction files and AI actions
+build_bp = Blueprint("build", __name__)
+
+# World route for live AI action status and charts
+world_bp = Blueprint("world", __name__)
 
 # Frontend route for serving the frontend application
 frontend_bp = Blueprint("frontend", __name__)
-
-# Notes route for handling user notes
-notes_bp = Blueprint("notes", __name__)
 
 # Import route modules last so their decorators register against the
 # blueprints defined above.
@@ -42,7 +42,7 @@ from .contact import contact_route  # noqa: E402,F401
 from .compression import compression_route  # noqa: E402,F401
 from .settings import settings_route  # noqa: E402,F401
 from .voice import voice_route  # noqa: E402,F401
-from .bot import bot_route  # noqa: E402,F401
-from .pipelines import pipelines_route  # noqa: E402,F401
-from .frontend import frontend_route  # noqa: E402,F401
 from .notes import notes_route  # noqa: E402,F401
+from .build import build_route  # noqa: E402,F401
+from .world import world_route  # noqa: E402,F401
+from .frontend import frontend_route  # noqa: E402,F401

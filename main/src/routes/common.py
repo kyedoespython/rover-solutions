@@ -1,5 +1,8 @@
 # Small helpers shared by the JSON API routes.
 
+import secrets
+from datetime import datetime, timezone
+
 from flask import jsonify
 from flask_login import current_user
 
@@ -19,3 +22,26 @@ def file_extension(filename: str) -> str:
     if "." not in name:
         return ""
     return "." + name.rsplit(".", 1)[-1]
+
+
+# Parse a stored timestamp into a timezone-aware datetime, or None.
+def parse_timestamp(value):
+    # PostgREST returns timestamptz columns as ISO 8601 strings.
+    if not value:
+        return None
+    if isinstance(value, datetime):
+        parsed = value
+    else:
+        try:
+            parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        except ValueError:
+            return None
+
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed
+
+
+# Generate an 8-digit numeric code (auth codes and email changes).
+def generate_code():
+    return secrets.randbelow(90_000_000) + 10_000_000

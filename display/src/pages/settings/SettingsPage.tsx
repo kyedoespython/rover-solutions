@@ -1,12 +1,42 @@
 import { useState, type SubmitEvent } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 
-import { buttonClass, headingClass, inputClass } from "../../components/forms/authStyles";
 import { HomeNavigation } from "../../components/navigation/HomeNavigation";
 import { useAuth } from "../../contexts/auth";
 import { useFlash } from "../../contexts/flash";
 import { useTheme } from "../../contexts/theme";
 import { postForm } from "../../lib/api";
+
+const fieldClass =
+  "w-full rounded-xl bg-black/[0.04] px-4 py-3 text-sm text-black placeholder:text-black/35 outline-none transition-colors focus:bg-black/[0.07]";
+const primaryButtonClass =
+  "rounded-xl bg-black px-5 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-50";
+const quietButtonClass =
+  "rounded-xl bg-black/[0.06] px-5 py-3 text-sm font-semibold text-black transition-colors hover:bg-black/10 disabled:cursor-not-allowed disabled:opacity-50";
+
+type SectionId =
+  | "account"
+  | "appearance"
+  | "verification"
+  | "security"
+  | "email"
+  | "session";
+
+const SETTINGS_SECTIONS: { id: SectionId; label: string }[] = [
+  { id: "account", label: "Account" },
+  { id: "appearance", label: "Appearance" },
+  { id: "verification", label: "Email verification" },
+  { id: "security", label: "Security" },
+  { id: "email", label: "Email address" },
+  { id: "session", label: "Session" },
+];
+
+const panelHeadingClass =
+  "text-xl font-semibold tracking-[-0.01em] text-black sm:text-2xl";
+const panelDescriptionClass =
+  "mt-2 max-w-xl text-sm leading-relaxed text-black/55";
+const detailLabelClass =
+  "text-[11px] font-semibold uppercase tracking-wide text-black/40";
 
 export default function SettingsPage() {
   const navigate = useNavigate();
@@ -14,6 +44,7 @@ export default function SettingsPage() {
   const { pushFlash } = useFlash();
   const { theme, setTheme } = useTheme();
   const [busy, setBusy] = useState<"code" | "logout" | null>(null);
+  const [activeSection, setActiveSection] = useState<SectionId>("account");
 
   // Change-password form state.
   const [currentPassword, setCurrentPassword] = useState("");
@@ -28,10 +59,10 @@ export default function SettingsPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-viewport flex-col bg-black font-sans leading-normal text-white">
+      <div className="flex min-h-viewport flex-col bg-white font-sans leading-normal text-black">
         <HomeNavigation />
-        <main className="m-auto w-full max-w-[560px] px-6 py-12 text-center sm:px-10 sm:py-14">
-          <p className="text-white/60">Loading your settings…</p>
+        <main className="m-auto w-full max-w-[760px] px-5 py-12 text-center sm:px-8 sm:py-14">
+          <p className="text-black/50">Loading your settings…</p>
         </main>
       </div>
     );
@@ -200,233 +231,299 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="flex min-h-viewport flex-col bg-black font-sans leading-normal text-white">
+    <div className="flex min-h-viewport flex-col bg-white font-sans leading-normal text-black">
       <HomeNavigation />
 
-      <main className="m-auto w-full max-w-[560px] px-6 py-12 text-left sm:px-10 sm:py-14">
-        <h1 className={headingClass}>Settings</h1>
-        <p className="mt-3 text-[15px] text-white/60">
-          Manage your account and email verification.
-        </p>
-
-        {/* Account details. */}
-        <section className="mt-8 overflow-hidden rounded-xl border border-white/20">
-          <h2 className="border-b border-white/20 px-4 py-3 text-[12px] font-semibold uppercase tracking-[0.14em] text-white/50">
-            Account
-          </h2>
-          <dl className="px-4">
-            <div className="flex justify-between gap-4 border-b border-white/10 py-3.5 text-[15px]">
-              <dt className="font-semibold text-white/80">Username</dt>
-              <dd className="break-all text-white/60">{user.username}</dd>
-            </div>
-            <div className="flex justify-between gap-4 py-3.5 text-[15px]">
-              <dt className="font-semibold text-white/80">Email</dt>
-              <dd className="break-all text-white/60">{user.email}</dd>
-            </div>
-          </dl>
-        </section>
-
-        {/* Appearance. */}
-        <section className="mt-6 overflow-hidden rounded-xl border border-white/20">
-          <h2 className="border-b border-white/20 px-4 py-3 text-[12px] font-semibold uppercase tracking-[0.14em] text-white/50">
-            Page layout
-          </h2>
-          <div className="px-4 py-4">
-            <p className="text-[14px] leading-normal text-white/60">
-              Choose how Festre looks on this device. Dark is the default.
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-16 pt-10 text-left sm:px-6 sm:pt-12 lg:px-8">
+        <header className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="font-cambria text-[32px] font-semibold tracking-[-0.02em] text-black sm:text-[40px]">
+              Settings
+            </h1>
+            <p className="mt-2 text-[15px] text-black/55">
+              Manage your account, security, and preferences.
             </p>
-            <div
-              role="group"
-              aria-label="Colour theme"
-              className="mt-4 grid grid-cols-2 gap-2 rounded-lg border border-white/20 p-1"
-            >
-              <button
-                type="button"
-                onClick={() => setTheme("dark")}
-                aria-pressed={theme === "dark"}
-                className={`rounded-md px-4 py-2.5 text-sm font-semibold transition-colors ${
-                  theme === "dark"
-                    ? "bg-white text-black"
-                    : "text-white/60 hover:text-white"
-                }`}
-              >
-                Dark
-              </button>
-              <button
-                type="button"
-                onClick={() => setTheme("light")}
-                aria-pressed={theme === "light"}
-                className={`rounded-md px-4 py-2.5 text-sm font-semibold transition-colors ${
-                  theme === "light"
-                    ? "bg-white text-black"
-                    : "text-white/60 hover:text-white"
-                }`}
-              >
-                Light
-              </button>
-            </div>
           </div>
-        </section>
+          <span
+            className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
+              verified
+                ? "bg-black text-white"
+                : "bg-black/[0.07] text-black/60"
+            }`}
+          >
+            {verified ? "Email verified" : "Verification pending"}
+          </span>
+        </header>
 
-        {/* Email verification. */}
-        <section className="mt-6 overflow-hidden rounded-xl border border-white/20">
-          <h2 className="border-b border-white/20 px-4 py-3 text-[12px] font-semibold uppercase tracking-[0.14em] text-white/50">
-            Authentication
-          </h2>
-          <div className="px-4 py-4">
-            <p className="text-[12px] uppercase tracking-[0.14em] text-white/40">
-              Status
-            </p>
-            <p className="mt-1 text-[15px] font-semibold">
-              {verified ? "Authenticated" : "Not authenticated"}
-            </p>
+        <div className="mt-10 flex flex-col gap-8 lg:flex-row lg:gap-14">
+          <aside className="lg:sticky lg:top-24 lg:w-52 lg:shrink-0 lg:self-start">
+            <nav
+              aria-label="Settings sections"
+              className="flex gap-1 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:flex-col lg:overflow-visible lg:pb-0"
+            >
+              {SETTINGS_SECTIONS.map((section) => (
+                <button
+                  key={section.id}
+                  type="button"
+                  onClick={() => setActiveSection(section.id)}
+                  aria-pressed={activeSection === section.id}
+                  className={`whitespace-nowrap rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors ${
+                    activeSection === section.id
+                      ? "bg-black text-white"
+                      : "text-black/55 hover:bg-black/[0.04] hover:text-black"
+                  }`}
+                >
+                  {section.label}
+                </button>
+              ))}
+            </nav>
+          </aside>
 
-            {verified ? (
-              <p className="mt-3 text-[14px] leading-normal text-white/60">
-                Your email is verified. No further auth code is needed.
-              </p>
-            ) : (
-              <>
-                <p className="mt-3 text-[14px] leading-normal text-white/60">
-                  We'll email a one-time code to {user.email}. Enter it on the
-                  authentication page to verify your account.
+          <div className="min-w-0 flex-1">
+            {activeSection === "account" && (
+              <section aria-labelledby="account-heading">
+                <h2 id="account-heading" className={panelHeadingClass}>
+                  Account
+                </h2>
+                <p className={panelDescriptionClass}>
+                  Your basic profile details.
                 </p>
-                <div className="mt-4">
+                <dl className="mt-8 grid gap-6 sm:grid-cols-2">
+                  <div>
+                    <dt className={detailLabelClass}>Username</dt>
+                    <dd className="mt-1.5 break-all text-base font-semibold text-black">
+                      {user.username}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className={detailLabelClass}>Email</dt>
+                    <dd className="mt-1.5 break-all text-base font-semibold text-black">
+                      {user.email}
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+            )}
+
+            {activeSection === "appearance" && (
+              <section aria-labelledby="appearance-heading" className="max-w-xl">
+                <h2 id="appearance-heading" className={panelHeadingClass}>
+                  Appearance
+                </h2>
+                <p className={panelDescriptionClass}>
+                  Choose how Festre looks on this device. Dark is the default.
+                </p>
+                <div
+                  role="group"
+                  aria-label="Colour theme"
+                  className="mt-8 grid max-w-xs grid-cols-2 gap-1 rounded-xl bg-black/[0.05] p-1"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setTheme("dark")}
+                    aria-pressed={theme === "dark"}
+                    className={`rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors ${
+                      theme === "dark"
+                        ? "bg-black text-white"
+                        : "text-black/55 hover:text-black"
+                    }`}
+                  >
+                    Dark
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTheme("light")}
+                    aria-pressed={theme === "light"}
+                    className={`rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors ${
+                      theme === "light"
+                        ? "bg-black text-white"
+                        : "text-black/55 hover:text-black"
+                    }`}
+                  >
+                    Light
+                  </button>
+                </div>
+              </section>
+            )}
+
+            {activeSection === "verification" && (
+              <section aria-labelledby="verification-heading" className="max-w-xl">
+                <h2 id="verification-heading" className={panelHeadingClass}>
+                  Email verification
+                </h2>
+                <p className={panelDescriptionClass}>
+                  {verified
+                    ? "Your email is verified. No further auth code is needed."
+                    : `We'll email a one-time code to ${user.email}. Enter it on the authentication page to verify your account.`}
+                </p>
+                <div className="mt-8 flex items-center gap-2.5">
+                  <span
+                    className={`h-2.5 w-2.5 rounded-full ${
+                      verified ? "bg-black" : "bg-black/25"
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span className="text-sm font-semibold text-black">
+                    {verified ? "Authenticated" : "Not authenticated"}
+                  </span>
+                </div>
+                {!verified && (
                   <button
                     type="button"
                     onClick={() => void handleGenerateCode()}
                     disabled={busy !== null}
-                    className={buttonClass}
+                    className={`${primaryButtonClass} mt-6`}
                   >
                     {busy === "code" ? "Sending…" : "Generate auth code"}
                   </button>
+                )}
+              </section>
+            )}
+
+            {activeSection === "security" && (
+              <section aria-labelledby="security-heading" className="max-w-xl">
+                <h2 id="security-heading" className={panelHeadingClass}>
+                  Security
+                </h2>
+                <p className={panelDescriptionClass}>
+                  Choose a new password. Your current password is required to
+                  confirm.
+                </p>
+                <form
+                  className="mt-8 flex max-w-md flex-col gap-4"
+                  onSubmit={handleChangePassword}
+                >
+                  <input
+                    className={fieldClass}
+                    type="password"
+                    name="current_password"
+                    autoComplete="current-password"
+                    placeholder="Current password"
+                    value={currentPassword}
+                    onChange={(event) => setCurrentPassword(event.target.value)}
+                    required
+                  />
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <input
+                      className={fieldClass}
+                      type="password"
+                      name="new_password"
+                      autoComplete="new-password"
+                      placeholder="New password"
+                      value={newPassword}
+                      onChange={(event) => setNewPassword(event.target.value)}
+                      required
+                    />
+                    <input
+                      className={fieldClass}
+                      type="password"
+                      name="confirm_password"
+                      autoComplete="new-password"
+                      placeholder="Confirm new password"
+                      value={confirmPassword}
+                      onChange={(event) =>
+                        setConfirmPassword(event.target.value)
+                      }
+                      required
+                    />
+                  </div>
+                  <button
+                    className={`${primaryButtonClass} self-start`}
+                    type="submit"
+                    disabled={passwordBusy}
+                  >
+                    {passwordBusy ? "Updating…" : "Change password"}
+                  </button>
+                </form>
+              </section>
+            )}
+
+            {activeSection === "email" && (
+              <section aria-labelledby="email-heading" className="max-w-3xl">
+                <h2 id="email-heading" className={panelHeadingClass}>
+                  Email address
+                </h2>
+                <p className={panelDescriptionClass}>
+                  Change the address we use to reach you. We'll email a code to
+                  the new address to confirm it.
+                </p>
+                <div className="mt-8 grid gap-8 sm:grid-cols-2">
+                  <form
+                    className="flex flex-col gap-3"
+                    onSubmit={handleRequestEmailChange}
+                  >
+                    <p className="text-sm font-semibold text-black">
+                      1. Send a code to the new address
+                    </p>
+                    <input
+                      className={fieldClass}
+                      type="email"
+                      name="new_email"
+                      autoComplete="email"
+                      placeholder="New email address"
+                      value={newEmail}
+                      onChange={(event) => setNewEmail(event.target.value)}
+                      required
+                    />
+                    <button
+                      className={`${primaryButtonClass} self-start`}
+                      type="submit"
+                      disabled={emailBusy !== null}
+                    >
+                      {emailBusy === "request" ? "Sending…" : "Send code"}
+                    </button>
+                  </form>
+                  <form
+                    className="flex flex-col gap-3"
+                    onSubmit={handleConfirmEmailChange}
+                  >
+                    <p className="text-sm font-semibold text-black">
+                      2. Confirm the code
+                    </p>
+                    <input
+                      className={fieldClass}
+                      type="text"
+                      name="code"
+                      inputMode="numeric"
+                      placeholder="Confirmation code"
+                      value={emailCode}
+                      onChange={(event) => setEmailCode(event.target.value)}
+                      required
+                    />
+                    <button
+                      className={`${primaryButtonClass} self-start`}
+                      type="submit"
+                      disabled={emailBusy !== null}
+                    >
+                      {emailBusy === "confirm"
+                        ? "Confirming…"
+                        : "Confirm email change"}
+                    </button>
+                  </form>
                 </div>
-              </>
+              </section>
+            )}
+
+            {activeSection === "session" && (
+              <section aria-labelledby="session-heading" className="max-w-xl">
+                <h2 id="session-heading" className={panelHeadingClass}>
+                  Session
+                </h2>
+                <p className={panelDescriptionClass}>
+                  Log out of this device when you are finished.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void handleLogout()}
+                  disabled={busy !== null}
+                  className={`${quietButtonClass} mt-6`}
+                >
+                  {busy === "logout" ? "Logging out…" : "Log out"}
+                </button>
+              </section>
             )}
           </div>
-        </section>
-
-        {/* Security: change password. */}
-        <section className="mt-6 overflow-hidden rounded-xl border border-white/20">
-          <h2 className="border-b border-white/20 px-4 py-3 text-[12px] font-semibold uppercase tracking-[0.14em] text-white/50">
-            Security
-          </h2>
-          <form className="px-4 py-4" onSubmit={handleChangePassword}>
-            <p className="text-[14px] leading-normal text-white/60">
-              Choose a new password. Your current password is required to confirm.
-            </p>
-            <div className="mt-4 flex flex-col gap-3">
-              <input
-                className={inputClass}
-                type="password"
-                name="current_password"
-                autoComplete="current-password"
-                placeholder="Current password"
-                value={currentPassword}
-                onChange={(event) => setCurrentPassword(event.target.value)}
-                required
-              />
-              <input
-                className={inputClass}
-                type="password"
-                name="new_password"
-                autoComplete="new-password"
-                placeholder="New password"
-                value={newPassword}
-                onChange={(event) => setNewPassword(event.target.value)}
-                required
-              />
-              <input
-                className={inputClass}
-                type="password"
-                name="confirm_password"
-                autoComplete="new-password"
-                placeholder="Confirm new password"
-                value={confirmPassword}
-                onChange={(event) => setConfirmPassword(event.target.value)}
-                required
-              />
-            </div>
-            <button
-              className={`${buttonClass} mt-4`}
-              type="submit"
-              disabled={passwordBusy}
-            >
-              {passwordBusy ? "Updating…" : "Change password"}
-            </button>
-          </form>
-        </section>
-
-        {/* Email: change the account address with two-step confirmation. */}
-        <section className="mt-6 overflow-hidden rounded-xl border border-white/20">
-          <h2 className="border-b border-white/20 px-4 py-3 text-[12px] font-semibold uppercase tracking-[0.14em] text-white/50">
-            Email
-          </h2>
-          <div className="px-4 py-4">
-            <p className="text-[14px] leading-normal text-white/60">
-              Change the address we use to reach you. We'll email a code to the
-              new address to confirm it.
-            </p>
-            <form className="mt-4 flex flex-col gap-3" onSubmit={handleRequestEmailChange}>
-              <input
-                className={inputClass}
-                type="email"
-                name="new_email"
-                autoComplete="email"
-                placeholder="New email address"
-                value={newEmail}
-                onChange={(event) => setNewEmail(event.target.value)}
-                required
-              />
-              <button
-                className={buttonClass}
-                type="submit"
-                disabled={emailBusy !== null}
-              >
-                {emailBusy === "request" ? "Sending…" : "Send code"}
-              </button>
-            </form>
-            <form className="mt-4 flex flex-col gap-3" onSubmit={handleConfirmEmailChange}>
-              <input
-                className={inputClass}
-                type="text"
-                name="code"
-                inputMode="numeric"
-                placeholder="Confirmation code"
-                value={emailCode}
-                onChange={(event) => setEmailCode(event.target.value)}
-                required
-              />
-              <button
-                className={buttonClass}
-                type="submit"
-                disabled={emailBusy !== null}
-              >
-                {emailBusy === "confirm" ? "Confirming…" : "Confirm email change"}
-              </button>
-            </form>
-          </div>
-        </section>
-
-        {/* Session. */}
-        <section className="mt-6 overflow-hidden rounded-xl border border-white/20">
-          <h2 className="border-b border-white/20 px-4 py-3 text-[12px] font-semibold uppercase tracking-[0.14em] text-white/50">
-            Session
-          </h2>
-          <div className="px-4 py-4">
-            <p className="text-[14px] text-white/60">
-              Log out of this device when you are finished.
-            </p>
-            <button
-              type="button"
-              onClick={() => void handleLogout()}
-              disabled={busy !== null}
-              className="mt-4 w-full rounded-lg border border-white/40 px-6 py-3.5 text-base font-semibold text-white transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {busy === "logout" ? "Logging out…" : "Log out"}
-            </button>
-          </div>
-        </section>
+        </div>
       </main>
     </div>
   );

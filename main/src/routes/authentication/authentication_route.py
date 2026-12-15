@@ -4,6 +4,7 @@ from flask import current_app, jsonify, request, session
 from flask_login import current_user, logout_user
 from main.extensions import get_supabase_client, limiter
 from main.src.routes import auth_bp
+from main.src.routes.common import generate_code, parse_timestamp
 from main.src.services.email_templates import auth_code_email
 from main.src.services.email_sender import send_email
 from main.src.services.user_services import (
@@ -24,32 +25,10 @@ PENDING_SIGNUP_TTL = timedelta(minutes=10)
 # --- Helpers ---------------------------------------------------------------
 
 
-# generate an auth code via secrets
-def _generate_auth_code():
-    return secrets.randbelow(90_000_000) + 10_000_000
-
-# parse a timestamp string into a datetime object with timezone awareness
-def _parse_timestamp(value):
-    # PostgREST returns timestamptz columns as ISO 8601 strings.
-    if not value:
-        return None
-    if isinstance(value, datetime):
-        parsed = value
-    else:
-        try:
-            parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-        except ValueError:
-            return None
-
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed
-
-
 # One row per account is expected, but keep the newest code if older duplicate
 # rows are still around.
 def _issued_at(row):
-    return _parse_timestamp(
+    return parse_timestamp(
         row.get("auth_code_created_at")
     ) or datetime.min.replace(tzinfo=timezone.utc)
 
@@ -76,7 +55,7 @@ def _pending_signup_user(email=None):
     if not isinstance(pending, dict):
         return None
 
-    created_at = _parse_timestamp(pending.get("at"))
+    created_at = parse_timestamp(pending.get("at"))
     if (
         created_at is None
         or datetime.now(timezone.utc) >= created_at + PENDING_SIGNUP_TTL
@@ -179,7 +158,7 @@ def send_auth_code():
             400,
         )
 
-    code = _generate_auth_code()
+    code = generate_code()
     now = datetime.now(timezone.utc)
 
     client = get_supabase_client()
@@ -253,9 +232,9 @@ def verify_auth_code():
     row = max(rows, key=_issued_at) if rows else {}
 
     # Prefer the stored expiry; fall back to creation + TTL for older rows.
-    expires_at = _parse_timestamp(row.get("auth_code_expires_at"))
+    expires_at = parse_timestamp(row.get("auth_code_expires_at"))
     if expires_at is None:
-        created_at = _parse_timestamp(row.get("auth_code_created_at"))
+        created_at = parse_timestamp(row.get("auth_code_created_at"))
         if created_at is not None:
             expires_at = created_at + AUTH_CODE_TTL
 

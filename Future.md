@@ -12,12 +12,14 @@ left for later.
 New `voice` blueprint:
 
 - `main/src/routes/voice/voice_route.py`
-  - `POST /api/voice/upload` - compresses an uploaded `.wav` / `.mp3` with
-    FFmpeg, stores it in the private `Festre Audio Files` bucket, and writes the
-    object path to `Festre Voice.voice_file_path`. Signed in, 10 uploads per day.
+  - `POST /api/voice/upload` - internal recorder save endpoint: compresses the
+    recorded `.wav` / `.mp3` payload with FFmpeg, stores it in the private
+    `Festre Audio Files` bucket, and writes the object path to
+    `Festre Voice.voice_file_path`. Signed in, 10 saves per day. There is no
+    file-upload UI.
   - `GET /api/voice/storage` - returns how much of the account's free allowance
     is used, in MB (50 MB by default, `VOICE_STORAGE_QUOTA_MB`).
-  - `POST /api/voice/transcribe` - streams an uploaded audio file to Groq's
+  - `POST /api/voice/transcribe` - streams the audio multipart payload to Groq's
     Whisper API and returns the transcript. Signed in, 10 per minute.
   - `GET /api/voice/recordings` - lists the account's `Festre Voice` rows,
     newest first by `uploaded_at`, each with a signed playback URL.
@@ -33,20 +35,26 @@ New `voice` blueprint:
 ### Frontend
 
 - `display/src/components/voice/VoicePanel.tsx` — the "Festre Voice" UI:
-  record, stop, play, download `.wav`, save (uploads and stores the audio),
-  delete, **Snip** (cut a section), transcribe, file upload, a live
-  "used / free MB" storage bar, and a **Saved recordings** list that plays from
-  signed URLs and can delete any stored recording.
-- `display/src/components/voice/uploadFormats.ts` — the `UPLOAD_FORMATS` array
-  (`.wav`, `.mp3`) shared by the picker and client-side validation.
+  a microphone toggle (grows and turns blue while recording), a top action bar
+  with stop, play/pause, download `.wav`, save, transcribe, and delete/discard,
+  a live "used / free MB" storage bar, and a **Saved recordings** list that
+  plays from signed URLs and can rename/delete stored recordings. Recordings
+  auto-save on stop; the audio file upload UI was removed.
 - `display/src/components/voice/MicrophoneAccessDialog.tsx` — in-app microphone
   permission dialog shown before the browser prompt (focus-trapped, Escape to
   dismiss).
-- `display/src/components/voice/audioUtils.ts` — decode recordings, cut a
-  section, and encode a 16-bit PCM WAV file.
-- `display/src/lib/api.ts` — added `postFormData`, `getJson` and `deleteJson`.
-- `display/src/pages/home/HomePage.tsx` — redesigned the showcase box with a
-  white side navigation (logo + "Festre Voice") and an inner content box.
+- `display/src/components/voice/audioUtils.ts` — decode recordings and encode a
+  16-bit PCM WAV file.
+- `display/src/lib/api.ts` — shared form/form-data POST, PATCH, DELETE and JSON
+  helpers with CSRF retry.
+- `display/src/pages/home/HomePage.tsx` — landing hero with the main heading and
+  a **Begin your journey** button linking to `/tools`.
+- `display/src/pages/tools/ToolsPage.tsx` — full-viewport white workspace whose
+  sidebar switches between Festre Voice, Transcribe, Build, and Notes; the page
+  itself never scrolls and only the active tool panel scrolls internally.
+- `display/src/pages/contact/ContactPage.tsx` — standalone contact page.
+- `display/src/pages/help/HelpPage.tsx` — sectioned Help guide for the tools,
+  World dashboard, and account pages.
 
 ---
 
@@ -63,13 +71,13 @@ extension when FFmpeg is unavailable), and the path is recorded in
   expired one.
 - **Compression:** FFmpeg re-encodes to mono 16 kHz MP3 at 48 kbps. The
   Dockerfile installs FFmpeg; locally install it (`winget install Gyan.FFmpeg`)
-  or uploads fall back to storing the original file.
+  or saved recordings fall back to storing the original file.
 - **Quota:** 50 MB per account, set with `VOICE_STORAGE_QUOTA_MB`. Usage is the
   sum of the account's objects in the bucket, so it stays correct even if rows
   are edited by hand.
 - **No `recordings` / `transcriptions` tables are used.** Earlier drafts of
   this file proposed them; the feature uses `Festre Voice` directly.
-- The `Festre Voice` table grants are applied, so uploads persist.
+- The `Festre Voice` table grants are applied, so saved recordings persist.
 
 ---
 
@@ -93,9 +101,20 @@ names directly:
    account email; signed-out visitors may leave the email blank (anonymous) or
    use an address that belongs to an account, because `contact_email` still
    references `accounts.account_email`.
-5. **`logins`** and **`signups`** tables exist in `schema.md` but the backend
-   does not write to them yet.
-6. **`Festre Voice`** is the only table the voice feature uses; there are no
+5. **`logins`** (`login_id`, `user_id`, `logged_in_at`, `login_attempts`) and
+   **`signups`** (`signup_id`, `user_id`, `signed_up_at`, `signup_attempts`,
+   `successful_signup`) are written best-effort on successful login and signup.
+6. **`notes`** (`note_id`, `user_id`, `note_author`, `note_title`,
+   `note_description`, `note_content`, `note_data`) holds each account's notes,
+   with created/edited timestamps in **`note_data`** (`note_id`,
+   `note_created_at`, `note_edited_at`). The `/api/notes` routes and the
+   workspace Notes section use these tables directly.
+7. **`build_files`** (`build_id`, `user_id`, `build_name`, `build_description`,
+   `build_markdown`, `build_created_at`, `build_updated_at`) backs the Build
+   workspace, and **`world_actions`** tracks AI action runs for the World
+   dashboard (`world_service` falls back to an in-process memory list when the
+   table is unavailable in local development).
+8. **`Festre Voice`** is the only table the voice feature uses; there are no
    placeholder `recordings` / `transcriptions` tables.
 
 ---
@@ -107,10 +126,14 @@ names directly:
 - **Saved-list pagination** — `GET /api/voice/recordings` returns every row for
   the account. Add paging (and a "load more" control) if accounts accumulate
   hundreds of recordings.
-- **Snip UX** — replace the playhead markers with a visual waveform/selection.
-- **Orphan cleanup** — a failed row insert already removes the uploaded object;
+- **Snip UX** — add a visual waveform/selection for cutting a section of a
+  recording.
+- **Orphan cleanup** — a failed row insert already removes the stored object;
   a periodic sweep for objects with no matching row would cover crashes
   between the two writes.
-- **Quota enforcement race** — two simultaneous uploads can both pass the
+- **Quota enforcement race** — two simultaneous saves can both pass the
   usage check. A per-user lock or a server-side size column would make the
   quota strict under concurrency.
+- **World persistence** — create the `world_actions` table in Supabase with
+  service-role grants so action history is shared across workers and restarts
+  instead of relying on the local in-memory fallback.

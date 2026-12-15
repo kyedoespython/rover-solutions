@@ -418,7 +418,7 @@ def upload_audio():
 
     return jsonify(
         ok=True,
-        message="Recording uploaded.",
+        message="Recording saved.",
         recording_id=recording.get("voice_id", row["voice_id"]),
         voice_file_path=path,
         audio_url=_signed_url(client, path),

@@ -8,6 +8,7 @@
 import os
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import time
@@ -15,9 +16,32 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 FRONTEND_DIR = ROOT / "display"
+FLASK_HOST = "127.0.0.1"
+FLASK_PORT = 5000
 
 
-def start_servers() -> list[subprocess.Popen]:
+def process_options() -> dict:
+    # Put each server in its own process group so the whole tree can be
+    # stopped later (Flask's debug reloader and Vite both spawn children).
+    options: dict = {}
+    if os.name == "nt":
+        options["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        options["start_new_session"] = True
+    return options
+
+
+def npm_path() -> str:
+    npm = shutil.which("npm")
+    if npm is None:
+        raise SystemExit(
+            "npm was not found on PATH. Install Node.js, then run "
+            "`make frontend-install` before `make start`."
+        )
+    return npm
+
+
+def start_flask() -> subprocess.Popen:
     flask_cmd = [
         sys.executable,
         "-m",
@@ -25,30 +49,39 @@ def start_servers() -> list[subprocess.Popen]:
         "--app",
         "main",
         "run",
-        "--host=127.0.0.1",
-        "--port=5000",
+        f"--host={FLASK_HOST}",
+        f"--port={FLASK_PORT}",
         "--debug",
     ]
+    return subprocess.Popen(flask_cmd, cwd=ROOT, **process_options())
 
-    npm = shutil.which("npm")
-    if npm is None:
-        raise SystemExit(
-            "npm was not found on PATH. Install Node.js, then run "
-            "`make frontend-install` before `make start`."
-        )
-    vite_cmd = [npm, "run", "dev"]
 
-    # Put each server in its own process group so the whole tree can be
-    # stopped later (Flask's debug reloader and Vite both spawn children).
-    process_options: dict = {}
-    if os.name == "nt":
-        process_options["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
-    else:
-        process_options["start_new_session"] = True
+def wait_for_flask(process: subprocess.Popen, timeout: float = 30.0) -> None:
+    # Vite proxies /api to Flask, so Flask must be listening before the first
+    # browser request. Poll the port instead of racing the proxy.
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise SystemExit(
+                f"Flask exited with code {process.returncode} before it started "
+                f"listening on {FLASK_HOST}:{FLASK_PORT}."
+            )
+        try:
+            with socket.create_connection((FLASK_HOST, FLASK_PORT), timeout=0.5):
+                return
+        except OSError:
+            time.sleep(0.2)
 
-    flask = subprocess.Popen(flask_cmd, cwd=ROOT, **process_options)
-    vite = subprocess.Popen(vite_cmd, cwd=FRONTEND_DIR, **process_options)
-    return [flask, vite]
+    raise SystemExit(
+        f"Flask did not start listening on {FLASK_HOST}:{FLASK_PORT} "
+        f"within {timeout:.0f} seconds."
+    )
+
+
+def start_vite() -> subprocess.Popen:
+    return subprocess.Popen(
+        [npm_path(), "run", "dev"], cwd=FRONTEND_DIR, **process_options()
+    )
 
 
 def stop_servers(processes: list[subprocess.Popen]) -> None:
@@ -85,6 +118,8 @@ def check_prerequisites() -> None:
             "Run `make install` first."
         ) from None
 
+    npm_path()
+
     if not (FRONTEND_DIR / "node_modules").exists():
         raise SystemExit(
             "Frontend dependencies are not installed. "
@@ -94,14 +129,17 @@ def check_prerequisites() -> None:
 
 def main() -> int:
     check_prerequisites()
-    processes = start_servers()
-
-    print("Flask API: http://127.0.0.1:5000", flush=True)
-    print("React app: http://localhost:5173", flush=True)
-    print("Press Ctrl+C to stop both servers.", flush=True)
+    processes = [start_flask()]
 
     exit_code = 0
     try:
+        wait_for_flask(processes[0])
+        processes.append(start_vite())
+
+        print(f"Flask API: http://{FLASK_HOST}:{FLASK_PORT}", flush=True)
+        print("React app: http://localhost:5173", flush=True)
+        print("Press Ctrl+C to stop both servers.", flush=True)
+
         while all(process.poll() is None for process in processes):
             time.sleep(0.5)
         exit_code = next(

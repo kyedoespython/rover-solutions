@@ -1,4 +1,4 @@
-import { useState, type SubmitEvent } from "react";
+import { useRef, useState, type SubmitEvent } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 
 import { PasswordField } from "../../components/forms/PasswordField";
@@ -18,6 +18,8 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  // Guards against a second submit arriving before React disables the button.
+  const submittingRef = useRef(false);
 
   // Optional post-login destination carried in the URL (?next=...).
   const nextUrl = searchParams.get("next") ?? "";
@@ -29,6 +31,10 @@ export default function LoginPage() {
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submittingRef.current) {
+      return;
+    }
+    submittingRef.current = true;
     setSubmitting(true);
 
     try {
@@ -51,6 +57,7 @@ export default function LoginPage() {
     } catch {
       pushFlash("Unable to log in. Please try again.", "error");
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }

@@ -1,6 +1,6 @@
-// Shared shape of a "Festre Voice" row plus the helpers that the Transcribe
-// and Pipelines panels both need: loading the list, formatting metadata and
-// fetching a recording's audio through its short-lived signed URL.
+// Shared shape of a "Festre Voice" row plus the helpers the Transcribe panel
+// needs: loading the list, formatting metadata and fetching a recording's
+// audio through its short-lived signed URL.
 import { getJson } from "../../lib/api";
 
 export type Recording = {
