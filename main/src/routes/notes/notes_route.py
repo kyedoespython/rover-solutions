@@ -177,9 +177,8 @@ def create_note():
     }
 
     try:
-        inserted = (
-            client.table(NOTES_TABLE).insert(row).execute().data or [row]
-        )[0]
+        # note_data is the parent row (notes.note_id references it), so it must
+        # exist before the notes row can be inserted.
         client.table(NOTE_DATA_TABLE).insert(
             {
                 "note_id": note_id,
@@ -187,6 +186,19 @@ def create_note():
                 "note_edited_at": None,
             }
         ).execute()
+        try:
+            inserted = (
+                client.table(NOTES_TABLE).insert(row).execute().data or [row]
+            )[0]
+        except Exception:
+            # Do not leave an orphaned note_data row behind.
+            try:
+                client.table(NOTE_DATA_TABLE).delete().eq(
+                    "note_id", note_id
+                ).execute()
+            except Exception:
+                pass
+            raise
     except Exception as exc:
         if _is_unique_violation(exc):
             return (
@@ -197,11 +209,6 @@ def create_note():
                 400,
             )
         current_app.logger.error("Failed to save the note: %s", exc)
-        # Do not leave a notes row without its note_data row behind.
-        try:
-            client.table(NOTES_TABLE).delete().eq("note_id", note_id).execute()
-        except Exception:
-            pass
         return jsonify(ok=False, errors=["Unable to save your note."]), 500
 
     timing = {"note_created_at": now, "note_edited_at": None}
@@ -317,10 +324,11 @@ def delete_note(note_id):
         return jsonify(ok=False, errors=["Note not found."]), 404
 
     try:
-        client.table(NOTE_DATA_TABLE).delete().eq("note_id", note_id).execute()
+        # Delete the child notes row before its parent note_data row.
         client.table(NOTES_TABLE).delete().eq("note_id", note_id).eq(
             "user_id", current_user.get_id()
         ).execute()
+        client.table(NOTE_DATA_TABLE).delete().eq("note_id", note_id).execute()
     except Exception as exc:
         current_app.logger.error("Failed to delete the note: %s", exc)
         return jsonify(ok=False, errors=["Unable to delete your note."]), 500
