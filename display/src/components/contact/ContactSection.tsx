@@ -68,7 +68,7 @@ export function ContactSection() {
   }
 
   return (
-    <section className="mx-auto w-full max-w-xl text-center">
+    <section className="mx-auto w-full max-w-xl text-center text-white">
       {/* Hero heading stacked above the contact details and form. */}
       <h2 className="text-[26px] font-semibold leading-[1.05] tracking-tight sm:text-[32px] lg:text-[38px]">
         Hello.

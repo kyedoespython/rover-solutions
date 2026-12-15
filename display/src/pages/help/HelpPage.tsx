@@ -143,7 +143,7 @@ export default function HelpPage() {
   const jumpSections = [...TOOLS, ...EXTRAS];
 
   return (
-    <div className="flex min-h-viewport flex-col bg-zinc-100 font-sans leading-normal text-black">
+    <div className="flex min-h-viewport flex-col bg-gray-100 font-sans leading-normal text-black">
       <HomeNavigation />
 
       <main className="mx-auto flex w-full max-w-4xl flex-col gap-14 px-4 pb-16 pt-12 sm:px-6 lg:px-8">
