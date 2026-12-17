@@ -6,6 +6,7 @@
 # lives in a small helper below.
 
 import os
+from urllib.parse import urlsplit
 
 from flask import Flask, jsonify, request
 from flask_wtf.csrf import CSRFError
@@ -24,6 +25,7 @@ from .extensions import (
 )
 from .src.routes import (
     api_bp,
+    assistant_bp,
     auth_bp,
     build_bp,
     compression_bp,
@@ -31,6 +33,7 @@ from .src.routes import (
     frontend_bp,
     login_bp,
     notes_bp,
+    pipeline_bp,
     settings_bp,
     signup_bp,
     voice_bp,
@@ -38,8 +41,27 @@ from .src.routes import (
 )
 from .src.services.user_services import get_user_by_id
 
+
+def _media_sources() -> str:
+    # Recordings are played back either from a browser blob: URL (the latest
+    # local recording) or from a short-lived Supabase Storage signed URL.
+    # Without media-src, default-src 'self' blocks both and the player stays
+    # silent. Prefer the exact project origin over a wildcard so only this
+    # project's Storage host is allowed.
+    sources = ["'self'", "blob:"]
+    supabase_url = (os.environ.get("SUPABASE_URL") or "").strip()
+    if supabase_url:
+        parsed = urlsplit(supabase_url)
+        if parsed.scheme in {"http", "https"} and parsed.netloc:
+            sources.append(f"{parsed.scheme}://{parsed.netloc}")
+    if len(sources) == 2:
+        sources.append("https://*.supabase.co")
+    return " ".join(sources)
+
+
 # Baseline hardening headers sent on every response. The CSP allows the
-# bundled React app plus the Google Fonts stylesheet it loads.
+# bundled React app, the Google Fonts stylesheet, and audio playback from local
+# blob URLs plus the project's private Storage bucket.
 _SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
@@ -52,6 +74,7 @@ _SECURITY_HEADERS = {
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
             "font-src 'self' https://fonts.gstatic.com",
             "img-src 'self' data:",
+            "media-src " + _media_sources(),
             "connect-src 'self'",
             "object-src 'none'",
             "base-uri 'self'",
@@ -72,6 +95,8 @@ _API_BLUEPRINTS = (
     notes_bp,
     voice_bp,
     build_bp,
+    pipeline_bp,
+    assistant_bp,
     world_bp,
 )
 

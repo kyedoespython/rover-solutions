@@ -1,19 +1,115 @@
-// Browser-side audio helpers: decode recordings and encode them as a mono
-// 16 kHz 16-bit PCM WAV (the format the server stores).
+// Browser-side audio helpers: record across browsers, decode recordings, and
+// encode them as a mono 16 kHz 16-bit PCM WAV (the format the server stores).
 
 let audioContext: AudioContext | null = null;
 
+type AudioContextWindow = Window &
+  typeof globalThis & {
+    webkitAudioContext?: typeof AudioContext;
+  };
+
 function getAudioContext(): AudioContext {
   if (!audioContext) {
-    audioContext = new AudioContext();
+    const Ctor =
+      window.AudioContext ||
+      (window as AudioContextWindow).webkitAudioContext;
+    if (!Ctor) {
+      throw new Error("Web Audio is not supported in this browser.");
+    }
+    audioContext = new Ctor();
+  }
+  // iOS/Safari can start the context suspended after the user gesture ends.
+  if (audioContext.state === "suspended") {
+    void audioContext.resume().catch(() => {});
   }
   return audioContext;
 }
 
-// Decode a recorded blob (webm/ogg/mp4/...) into an editable AudioBuffer.
+// Decode a recorded blob (webm/ogg/mp4/wav/...) into an editable AudioBuffer.
+// Supports both the Promise API and older callback-only Safari builds.
 export async function decodeAudioBlob(blob: Blob): Promise<AudioBuffer> {
   const arrayBuffer = await blob.arrayBuffer();
-  return getAudioContext().decodeAudioData(arrayBuffer);
+  const context = getAudioContext();
+
+  return new Promise<AudioBuffer>((resolve, reject) => {
+    let settled = false;
+    const succeed = (buffer: AudioBuffer) => {
+      if (!settled) {
+        settled = true;
+        resolve(buffer);
+      }
+    };
+    const fail = (error: unknown) => {
+      if (!settled) {
+        settled = true;
+        reject(error);
+      }
+    };
+
+    try {
+      const result = context.decodeAudioData(arrayBuffer, succeed, fail);
+      if (result && typeof result.then === "function") {
+        void result.then(succeed, fail);
+      }
+    } catch (error) {
+      fail(error);
+    }
+  });
+}
+
+// Create a MediaRecorder using a container the current browser supports.
+// Chrome/Firefox usually record WebM/Ogg; Safari records MP4/AAC.
+export function createMediaRecorder(stream: MediaStream): MediaRecorder {
+  if (typeof MediaRecorder === "undefined") {
+    throw new Error("Audio recording is not supported in this browser.");
+  }
+
+  const candidates = [
+    "audio/webm;codecs=opus",
+    "audio/webm",
+    "audio/ogg;codecs=opus",
+    "audio/mp4",
+    "audio/mp4;codecs=mp4a.40.2",
+  ];
+
+  for (const mimeType of candidates) {
+    if (typeof MediaRecorder.isTypeSupported === "function") {
+      if (!MediaRecorder.isTypeSupported(mimeType)) {
+        continue;
+      }
+    }
+    try {
+      return new MediaRecorder(stream, { mimeType });
+    } catch {
+      // Some browsers report support but reject the constructor; try the next.
+    }
+  }
+
+  // Let the browser choose its default encoding as a last resort.
+  return new MediaRecorder(stream);
+}
+
+// Pick a filename extension that matches the actual MIME type so Whisper and
+// the browser both receive a correctly named container on every platform.
+export function audioUploadFilename(blob: Blob, baseName: string): string {
+  const type = (blob.type || "").toLowerCase().split(";")[0].trim();
+  let extension = "webm";
+  if (type.includes("wav")) {
+    extension = "wav";
+  } else if (type.includes("webm")) {
+    extension = "webm";
+  } else if (type.includes("ogg")) {
+    extension = "ogg";
+  } else if (
+    type.includes("mp4") ||
+    type.includes("m4a") ||
+    type.includes("aac")
+  ) {
+    extension = "m4a";
+  } else if (type.includes("mpeg") || type.includes("mp3")) {
+    extension = "mp3";
+  }
+  return `${baseName}.${extension}`;
 }
 
 // Encode an AudioBuffer directly as a mono 16 kHz 16-bit PCM WAV.

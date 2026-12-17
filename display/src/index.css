@@ -136,3 +136,58 @@ html.light .flash-error {
   color: #ff9b9b;
   border-color: #ff9b9b;
 }
+
+/* Custom audio playback progress slider: the visible track/fill are separate
+   elements, so keep only a cross-browser thumb here. */
+.audio-range {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+}
+
+.audio-range::-webkit-slider-runnable-track {
+  height: 16px;
+  background: transparent;
+}
+
+.audio-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: 2px;
+  border-radius: 9999px;
+  border: 2px solid var(--color-white);
+  background: #2563eb;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 25%);
+}
+
+.audio-range::-moz-range-track {
+  height: 16px;
+  background: transparent;
+}
+
+.audio-range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  border: 2px solid var(--color-white);
+  background: #2563eb;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 25%);
+}
+
+.audio-range:focus-visible {
+  outline: 2px solid rgb(37 99 235 / 35%);
+  outline-offset: 4px;
+  border-radius: 9999px;
+}
+
+/* Keep engine-specific selectors in separate rules: an unknown pseudo-element
+   in a shared selector list would invalidate the whole rule in that browser. */
+.audio-range:disabled::-webkit-slider-thumb {
+  opacity: 0.4;
+}
+
+.audio-range:disabled::-moz-range-thumb {
+  opacity: 0.4;
+}

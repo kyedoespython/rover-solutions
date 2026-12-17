@@ -5,6 +5,7 @@ import { HomeNavigation } from "../../components/navigation/HomeNavigation";
 import { useAuth } from "../../contexts/auth";
 import { useFlash } from "../../contexts/flash";
 import { useTheme } from "../../contexts/theme";
+import { useVoiceAssistant } from "../../contexts/voiceAssistant";
 import { postForm } from "../../lib/api";
 
 const fieldClass =
@@ -17,6 +18,7 @@ const quietButtonClass =
 type SectionId =
   | "account"
   | "appearance"
+  | "assistant"
   | "verification"
   | "security"
   | "email"
@@ -25,6 +27,7 @@ type SectionId =
 const SETTINGS_SECTIONS: { id: SectionId; label: string }[] = [
   { id: "account", label: "Account" },
   { id: "appearance", label: "Appearance" },
+  { id: "assistant", label: "Voice Assistant" },
   { id: "verification", label: "Email verification" },
   { id: "security", label: "Security" },
   { id: "email", label: "Email address" },
@@ -57,6 +60,10 @@ export default function SettingsPage() {
   const { user, loading, verified, authenticatedAt, refresh } = useAuth();
   const { pushFlash } = useFlash();
   const { theme, setTheme } = useTheme();
+  const {
+    enabled: voiceAssistantEnabled,
+    setEnabled: setVoiceAssistantEnabled,
+  } = useVoiceAssistant();
   const [busy, setBusy] = useState<"code" | "logout" | null>(null);
   const [activeSection, setActiveSection] = useState<SectionId>("account");
 
@@ -357,6 +364,56 @@ export default function SettingsPage() {
                   >
                     Light
                   </button>
+                </div>
+              </section>
+            )}
+
+            {activeSection === "assistant" && (
+              <section aria-labelledby="assistant-heading" className="max-w-xl">
+                <h2 id="assistant-heading" className={panelHeadingClass}>
+                  Voice Assistant
+                </h2>
+                <p className={panelDescriptionClass}>
+                  Speak a command and Festre opens the page that best matches
+                  its topic. When enabled, a blue microphone icon appears in the
+                  center of the top navigation. Click the icon to record a
+                  command; stopping turns the assistant back off and removes
+                  the icon.
+                </p>
+                <div className="mt-8 flex items-center gap-3">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={voiceAssistantEnabled}
+                    aria-label="Voice Assistant"
+                    onClick={() => {
+                      const next = !voiceAssistantEnabled;
+                      setVoiceAssistantEnabled(next);
+                      pushFlash(
+                        next
+                          ? "Voice assistant enabled."
+                          : "Voice assistant disabled.",
+                        "success",
+                      );
+                    }}
+                    className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
+                      voiceAssistantEnabled
+                        ? "bg-blue-600"
+                        : "bg-black/15"
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
+                        voiceAssistantEnabled
+                          ? "translate-x-6"
+                          : "translate-x-1"
+                      }`}
+                    />
+                  </button>
+                  <span className="text-sm font-semibold text-black">
+                    {voiceAssistantEnabled ? "Enabled" : "Disabled"}
+                  </span>
                 </div>
               </section>
             )}

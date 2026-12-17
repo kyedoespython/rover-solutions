@@ -241,8 +241,8 @@ export default function WorldPage() {
               </p>
             ) : running.length === 0 ? (
               <p className="rounded-lg bg-black/[0.03] px-4 py-6 text-sm text-black/45">
-                No actions are running right now. Run a Build action in
-                Transcribe to see it here live.
+                No actions are running right now. Run a Build action to see it
+                here live.
               </p>
             ) : (
               <ul className="grid gap-2 lg:grid-cols-2">
@@ -288,8 +288,8 @@ export default function WorldPage() {
               </p>
             ) : actions.length === 0 ? (
               <p className="rounded-lg bg-black/[0.03] px-4 py-6 text-sm text-black/45">
-                No AI actions yet. Create a build markdown file, connect it to a
-                transcription, and run it from the Transcribe toolbar.
+                No AI actions yet. Create a build markdown file and run it to
+                see its results here.
               </p>
             ) : (
               <ul className="divide-y divide-black/5 rounded-lg border border-black/10">

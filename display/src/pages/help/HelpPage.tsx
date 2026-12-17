@@ -11,27 +11,16 @@ type ToolSection = {
 
 const TOOLS: ToolSection[] = [
   {
-    id: "voice",
-    name: "Festre Voice",
-    summary: "Record audio in the browser and keep it in your private account.",
-    points: [
-      "Use the microphone toggle to start and stop a recording.",
-      "Save recordings to your account or upload an audio file.",
-      "Play recordings back and delete the ones you no longer need.",
-      "Every new recording becomes available to Transcribe automatically.",
-    ],
-  },
-  {
-    id: "transcribe",
-    name: "Transcribe",
+    id: "pipelines",
+    name: "Pipelines",
     summary:
-      "Turn your latest recording into text without leaving the browser.",
+      "Record a voice note, summarize it with Whisper, and save the result as markdown.",
     points: [
-      "Press Sync latest to pull in the newest Festre Voice recording.",
-      "Choose Transcribe to convert the recording to text in the browser.",
-      "Transcripts appear in outlined boxes and are stored locally for your account — they are never saved to the database.",
-      "Use the connection icon inside a transcript box to plug in a Build file, then run it from the toolbar on the right.",
-      "Copy or remove a transcript from the same toolbar.",
+      "Click the microphone icon to start and stop a recording, with a timer and blue progress line.",
+      "Only the latest recording is kept in the browser cache; audio is never saved to the database.",
+      "When a recording stops, Whisper transcribes and summarizes it and the fetched result appears in the page.",
+      "Give the summary a title and description and save it as a markdown pipeline file.",
+      "Saved pipelines appear in compact boxes in the Saved pipelines section. Use the bottom navigation to create, read, update, and delete saved pipelines.",
     ],
   },
   {
@@ -43,7 +32,7 @@ const TOOLS: ToolSection[] = [
       "Create a named markdown file with an optional description.",
       "Write your instructions in markdown; use {{transcription}} where the transcript should be inserted, or leave it out to append the transcript automatically.",
       "Edit or delete Build files at any time.",
-      "Run a Build file from a connected transcript in Transcribe; the AI output and duration appear inline.",
+      "Build files can be connected to a transcript and run through the Build AI action API.",
     ],
   },
   {
@@ -72,12 +61,24 @@ const EXTRAS: ToolSection[] = [
     ],
   },
   {
+    id: "assistant",
+    name: "Voice Assistant",
+    summary:
+      "Enable a blue microphone in the top nav that opens the page matching what you say.",
+    points: [
+      "Turn on Voice Assistant in Settings to show the blue microphone icon at the center of the top nav.",
+      "Click the icon to start recording a command, then click it again to stop.",
+      "Whisper transcribes the command, determines its topic and summary, and opens the most appropriate page.",
+      "Stopping the recording switches Voice Assistant back off in Settings and removes the icon from the top nav.",
+    ],
+  },
+  {
     id: "account",
     name: "Account & Settings",
     summary: "Manage your Festre account and appearance.",
     points: [
       "Use Account to review your profile, verification codes, and log out.",
-      "Use Settings to switch the theme, change your password or email, and verify your address.",
+      "Use Settings to switch the theme, toggle the Voice Assistant, change your password or email, and verify your address.",
       "Both pages require you to be signed in.",
     ],
   },
@@ -95,9 +96,9 @@ const EXTRAS: ToolSection[] = [
 const STEPS = [
   "Create an account with Sign up, then log in.",
   "Open Tools from the top navigation to reach the full workspace.",
-  "Record audio in Festre Voice, then switch to Transcribe to turn it into text.",
-  "Create a Build markdown file, connect it to a transcript, and run the AI action.",
-  "Open World to see action totals and average completion time.",
+  "Record a voice note in Pipelines to generate a Whisper summary.",
+  "Save the summary as a markdown pipeline file, then manage it from the bottom navigation.",
+  "Create Build markdown instructions and use Notes for private long-form writing.",
 ];
 
 function JumpLink({ id, label }: { id: string; label: string }) {

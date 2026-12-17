@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 
 import logo from "../../assets/icons/festre_logo_black_white.svg";
 import { useAuth } from "../../contexts/auth";
+import { VoiceAssistantButton } from "./VoiceAssistantButton";
 
 // Solid white nav text link, like Linear's header items.
 const navLinkClass =
@@ -70,6 +71,7 @@ export const HomeNavigation = () => {
           )}
         </div>
       </nav>
+      <VoiceAssistantButton />
     </header>
   );
 };

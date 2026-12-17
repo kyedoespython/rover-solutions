@@ -29,7 +29,9 @@ from main.src.routes.common import file_extension, require_login
 # upload validation, so the accepted formats stay in sync with what FFmpeg can
 # actually read.
 AUDIO_UPLOAD_FORMATS = (".wav", ".mp3")
-AUDIO_MIME_TYPES = {".wav": "audio/wav", ".mp3": "audio/mp3"}
+# Use the standard audio/mpeg MIME type for MP3 so every browser treats
+# signed playback URLs as playable audio.
+AUDIO_MIME_TYPES = {".wav": "audio/wav", ".mp3": "audio/mpeg"}
 
 # Input cap for the standalone endpoint. Voice has its own storage checks but
 # uses the same upload ceiling through MAX_AUDIO_UPLOAD_MB.
@@ -115,9 +117,8 @@ def compress_audio(data: bytes, extension: str):
 
 # Read an audio file's length in seconds with ffprobe.
 #
-# The stored database column is int2, so clamp the result to its range. Missing
-# ffprobe, bad audio or unreadable output all return None; duration is metadata
-# and must never block an upload.
+# Missing ffprobe, bad audio or unreadable output all return None; duration is
+# metadata and must never block an upload.
 def probe_audio_duration(data: bytes, extension: str):
     ffprobe = _tool("ffprobe")
     if not ffprobe:
@@ -154,8 +155,7 @@ def probe_audio_duration(data: bytes, extension: str):
     except (TypeError, ValueError):
         return None
 
-    # voice_recording_length_seconds is int2 (max 32767).
-    return max(0, min(seconds, 32767))
+    return max(0, seconds)
 
 
 # Compress one uploaded audio file and return the result as a download.

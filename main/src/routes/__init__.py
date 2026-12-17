@@ -26,6 +26,12 @@ notes_bp = Blueprint("notes", __name__)
 # Build route for markdown instruction files and AI actions
 build_bp = Blueprint("build", __name__)
 
+# Pipeline route for voice -> Whisper summary -> markdown CRUD
+pipeline_bp = Blueprint("pipeline", __name__)
+
+# Voice Assistant route for voice -> topic/page routing
+assistant_bp = Blueprint("assistant", __name__)
+
 # World route for live AI action status and charts
 world_bp = Blueprint("world", __name__)
 
@@ -44,5 +50,7 @@ from .settings import settings_route  # noqa: E402,F401
 from .voice import voice_route  # noqa: E402,F401
 from .notes import notes_route  # noqa: E402,F401
 from .build import build_route  # noqa: E402,F401
+from .pipeline import pipeline_route  # noqa: E402,F401
+from .assistant import assistant_route  # noqa: E402,F401
 from .world import world_route  # noqa: E402,F401
 from .frontend import frontend_route  # noqa: E402,F401

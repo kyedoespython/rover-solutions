@@ -1,7 +1,7 @@
 // Build workspace: a compact list of saved build files on the left and a
 // full-size editor on the right, matching the Notes layout. Name and
 // description sit above the markdown writing area, which fills the rest of the
-// right side. Build files can be plugged into transcriptions from Transcribe.
+// right side. Build files store reusable markdown instructions.
 import { useEffect, useState, type SubmitEvent } from "react";
 
 import { useAuth } from "../../contexts/auth";
@@ -48,8 +48,8 @@ function formatTimestamp(value: string | null): string {
   });
 }
 
-// Build workspace: named markdown instruction files that can be plugged into
-// transcriptions from the Transcribe panel and run through the AI action API.
+// Build workspace: named markdown instruction files that can be run through
+// the AI action API.
 export function BuildPanel() {
   const { user } = useAuth();
   const { pushFlash } = useFlash();

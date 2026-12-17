@@ -250,7 +250,7 @@ Transcript + Build markdown ──▶ Groq chat (Build action) ──▶ output 
     <th align="left">Purpose</th>
   </tr>
   <tr><td><code>/</code></td><td>Landing page with the “The future of data analysis inside a single platform” heading and a <strong>Begin your journey</strong> button</td></tr>
-  <tr><td><code>/tools</code></td><td>Full-viewport Tools workspace switching between Festre Voice, Transcribe, Build, and Notes (<code>/festre</code> is kept as an alias)</td></tr>
+  <tr><td><code>/tools</code></td><td>Full-viewport Tools workspace switching between Pipelines, Build, and Notes (<code>/festre</code> is kept as an alias)</td></tr>
   <tr><td><code>/contact</code></td><td>Standalone contact page with the message form</td></tr>
   <tr><td><code>/help</code></td><td>Sectioned Help guide covering the tools, World dashboard, and account pages</td></tr>
   <tr><td><code>/login</code></td><td>Sign in to an existing account</td></tr>
@@ -268,81 +268,66 @@ the Festre sidebar pinned to the far left and the active tool filling the space
 to its right. The logo and **Festre** wordmark sit above the tool links, and
 there are no underlines or divider lines between the sidebar and the main UI.
 
-The sidebar switches between **Festre Voice**, **Transcribe**, **Build**, and
-**Notes**, showing one active tool at a time. If a tool's content is taller than
-the viewport, it scrolls inside its own panel while the page layout stays fixed.
+The sidebar switches between **Pipelines**, **Build**, and **Notes**, showing
+one active tool at a time. If a tool's content is taller than the viewport, it
+scrolls inside its own panel while the page layout stays fixed.
 
-## Festre Voice
+## Festre Pipeline
 
-The voice panel records in the browser with a microphone toggle. There is no
-audio file upload feature in the UI.
+The **Pipelines** workspace combines voice capture, Whisper summaries, and
+markdown pipeline files into one section.
 
-- **Microphone toggle:** press the microphone icon to start recording and press
-  it again to stop. The icon grows and changes from black to blue while
-  recording.
-- **Recording actions:** Stop, Play/Pause, Download `.wav`, Save, Transcribe,
-  and Delete/Discard live in a top bar inside the voice UI. Finishing a
-  recording saves it automatically; the name and description fields update the
-  saved metadata.
-- **Saving/compression:** recorded audio is sent to `/api/voice/upload`, where
-  FFmpeg re-encodes it to mono 16 kHz MP3 at 48 kbps before storage. If FFmpeg is
-  unavailable the original recording is stored unchanged. The endpoint accepts
-  the recorder's `.wav`/`.mp3` payload (`AUDIO_UPLOAD_FORMATS` in
-  `compression_route.py`); this is not exposed as a file picker.
-- **Transcription:** Groq's `whisper-large-v3-turbo`, using `GROQ_API_KEY_WHISPER` (or `GROQ_API_KEY`).
-- **Storage:** files go to the private `Festre Audio Files` bucket under `<user_id>/`, and the object path is written to `Festre Voice.voice_file_path` with an `uploaded_at` timestamp.
-- **Playback:** the bucket is private, so the API returns short-lived signed URLs (`VOICE_SIGNED_URL_TTL_SECONDS`, default 3600) instead of permanent links. The saved-recordings list refreshes an expired link through the `/url` endpoint.
-- **Saved recordings:** the panel lists the account's recordings newest first, with playback, inline rename/description editing, and deletion of both the row and stored object.
-- **Free allowance:** 50 MB per account (`VOICE_STORAGE_QUOTA_MB`). The panel shows used/free MB and a usage bar.
-- **Rate limits:** 10 saves per day per account, and 10 transcriptions per minute.
+- **Recording UI:** a single microphone button starts and stops recording when
+  clicked. A timer shows the length and a blue line on a white track fills as
+  the recording grows.
+- **Latest-only browser cache:** the newest recording is stored in IndexedDB
+  under a single fixed key; recording again overwrites the previous audio. No
+  audio is uploaded or stored in the database.
+- **Summary pipeline:** when a recording stops it is sent to
+  `POST /api/pipeline/summarize`, which transcribes it with Groq Whisper
+  (`whisper-large-v3-turbo`), determines a short topic from the transcript, and
+  summarizes it into markdown with `PIPELINES_MODEL` (falling back to
+  `PIPELINES_FALLBACK_MODEL`). The fetched topic and summary are shown in the
+  panel, with the topic prefilled as the title of a new markdown file.
+- **Pipeline boxes:** saved markdown files are fetched from `pipeline_files`
+  and shown in a dedicated **Saved pipelines** section further down the page as
+  compact boxes with their data inside.
+- **CRUD:** create, read, update, and delete pipeline markdown files through the
+  bottom navigation inside the Pipelines panel. Only the title, description,
+  and markdown are stored in the database.
 
 | Endpoint | Method | Notes |
 |---|---|---|
-| `/api/voice/upload` | POST | Signed in · 10/day · internal recorder save endpoint (`.wav` / `.mp3`) · compresses, stores, returns a signed URL |
-| `/api/voice/storage` | GET | Signed in · used and quota in MB |
-| `/api/voice/transcribe` | POST | Signed in · 10/min |
-| `/api/voice/recordings` | GET | Signed in · the account's rows, newest first, with signed URLs |
-| `/api/voice/recordings/<id>/url` | GET | Signed in · a fresh signed URL for one recording |
-| `/api/voice/recordings/<id>` | PATCH | Signed in · updates `voice_title` and `voice_description` |
-| `/api/voice/recordings/<id>` | DELETE | Signed in · deletes the row and stored object |
-| `/api/compression/audio` | POST | Signed in · 10/min · `.wav` / `.mp3` → compressed MP3 download |
+| `/api/pipeline/summarize` | POST | Signed in - 10/min - Whisper transcript + markdown summary |
+| `/api/pipeline` | GET | Signed in - list saved pipeline markdown files |
+| `/api/pipeline` | POST | Signed in - 30/min - create a pipeline markdown file |
+| `/api/pipeline/<id>` | PATCH | Signed in - 30/min - update a pipeline markdown file |
+| `/api/pipeline/<id>` | DELETE | Signed in - 30/min - delete a pipeline markdown file |
 
-The FFmpeg helpers live in
-`main/src/routes/compression/compression_route.py`; the Voice route imports
-them instead of keeping its own copy.
+The legacy `/api/voice/*` transcription routes remain available for older
+clients; the voice and transcribe panels were removed from the Tools sidebar.
+The `pipeline_files` table is defined in `Supabase Schema/schema.md`.
 
-The `Festre Voice` table needs the service-role grant
-(`grant select, insert, update, delete on public."Festre Voice" to service_role;`),
-and the `Festre Audio Files` bucket must stay **private** for signed URLs to be
-the only way in.
+## Voice Assistant
 
-## Transcribe
+The **Voice Assistant** is an app-wide feature enabled from **Settings →
+Voice Assistant**. The preference is stored in the browser per signed-in
+account.
 
-The **Transcribe** tool lives alongside Festre Voice in the Tools workspace. It
-syncs the latest saved `Festre Voice` recording, lists every recording by title,
-and lets the account run Whisper on any of them on demand.
+- **Top-nav icon:** when enabled, a blue microphone icon appears centered in the
+  top navigation on every page.
+- **Record a command:** click the icon to start recording and click it again to
+  stop. The recording is sent to `POST /api/assistant/route`.
+- **Topic routing:** Whisper transcribes the command, the AI model derives a
+  short topic and summary, and the assistant opens the most appropriate Festre
+  page (including `/tools?tool=pipelines`, `/tools?tool=build`, or
+  `/tools?tool=notes`).
+- **Auto-disable:** stopping a recording switches the feature back off in
+  Settings and removes the icon from the top nav completely.
 
-- **Sync latest:** refreshes the recording list, selects the newest recording,
-  and publishes `festre:recordings-changed` updates from the voice panel.
-- **Recording picker:** a title select plus a card list of saved recordings;
-  selecting a card or an option keeps the other in sync.
-- **Fresh audio:** audio is loaded through its short-lived signed URL, and a
-  fresh link is requested automatically if the old one has expired.
-- **Transcripts:** results from Groq's `whisper-large-v3-turbo` are stored in
-  browser `localStorage` (keyed per account) rather than the database. Each
-  transcript sits in its own box with a black outline and a 5px radius, with the
-  transcription text visible inside.
-- **Toolbar:** a vertical toolbar sits outside the right edge of each transcript
-  box to run its connected Build, copy the text, or remove the transcript.
-- **Build connection:** the connection icon inside a transcript box (or on a
-  Build card) plugs a Build markdown file into that transcript. Running the
-  action sends the transcript and markdown to `/api/build/run`, shows the AI
-  result in the transcript box, and records timing in World.
-- **Build boxes:** the account's Build markdown files are listed alongside the
-  transcripts in their own outlined boxes, so a markdown instruction can be
-  plugged into a transcription without leaving Transcribe.
-- **Rate limit:** 10 transcriptions per minute per account via
-  `POST /api/voice/transcribe`; Build runs are limited to 10 per minute.
+| Endpoint | Method | Notes |
+|---|---|---|
+| `/api/assistant/route` | POST | Signed in - 10/min - Whisper command + topic/page route |
 
 ## Build
 
@@ -405,8 +390,7 @@ history.
 | `/api/world/actions` | GET | Signed in · 120/min · recent AI actions and summary counts for the account (`limit`, max 100) |
 
 **Frontend:** `display/src/pages/tools/ToolsPage.tsx` lays out the full-viewport tool switcher,
-`display/src/components/voice/VoicePanel.tsx` renders Festre Voice,
-`display/src/components/voice/TranscribePanel.tsx` renders Transcribe,
+`display/src/components/pipeline/PipelinesPanel.tsx` renders Festre Pipeline,
 `display/src/components/build/BuildPanel.tsx` renders Build,
 `display/src/components/notes/NotesPanel.tsx` renders Notes, and
 `display/src/pages/world/WorldPage.tsx` renders World. Shared recording helpers
@@ -602,6 +586,7 @@ Supabase SQL Editor (otherwise PostgREST returns `42501 permission denied`):
 grant select, insert, update, delete on public.notes to service_role;
 grant select, insert, update, delete on public.note_data to service_role;
 grant select, insert, update, delete on public.build_files to service_role;
+grant select, insert, update, delete on public.pipeline_files to service_role;
 grant select, insert, update, delete on public.world_actions to service_role;
 grant select, insert, update, delete on public."Festre Voice" to service_role;
 ```

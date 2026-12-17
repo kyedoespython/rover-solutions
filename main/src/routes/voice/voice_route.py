@@ -191,9 +191,18 @@ def _signed_urls(client, paths):
 
     urls = {}
     for item in results or []:
+        if not isinstance(item, dict) or item.get("error"):
+            continue
         path = item.get("path")
-        if path:
-            urls[path] = item.get("signedURL") or item.get("signedUrl")
+        url = item.get("signedURL") or item.get("signedUrl")
+        if path and url:
+            urls[path] = url
+
+    # A single missing object can fail inside the batch response instead of
+    # raising, so retry any paths the batch did not sign individually.
+    for path in wanted:
+        if path not in urls:
+            urls[path] = _signed_url(client, path)
     return urls
 
 

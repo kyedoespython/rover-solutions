@@ -173,7 +173,6 @@ def create_note():
         "note_title": fields["note_title"],
         "note_description": fields["note_description"],
         "note_content": fields["note_content"],
-        "note_data": None,
     }
 
     try:
