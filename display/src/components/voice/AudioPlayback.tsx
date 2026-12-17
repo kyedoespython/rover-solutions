@@ -11,6 +11,11 @@ type AudioPlaybackProps = {
   onDuration?: (seconds: number) => void;
 };
 
+const FORMAT_ERROR_MESSAGE =
+  "This recording cannot be played in your browser. Try recording again.";
+const BLOCKED_ERROR_MESSAGE =
+  "Playback was blocked by your browser. Press play to try again.";
+
 function formatTime(total: number): string {
   const safe = Number.isFinite(total) && total > 0 ? Math.floor(total) : 0;
   const minutes = Math.floor(safe / 60);
@@ -18,7 +23,20 @@ function formatTime(total: number): string {
   return `${minutes}:${seconds.toString().padStart(2, "0")}`;
 }
 
-export function AudioPlayback({
+function errorName(error: unknown): string {
+  if (typeof error === "object" && error !== null && "name" in error) {
+    return String((error as { name?: unknown }).name ?? "");
+  }
+  return "";
+}
+
+export function AudioPlayback(props: AudioPlaybackProps) {
+  // Remount the controls whenever the recording source changes so playback
+  // state always starts clean for the new blob URL.
+  return <AudioPlaybackControls key={props.src} {...props} />;
+}
+
+function AudioPlaybackControls({
   src,
   durationHint = 0,
   onDuration,
@@ -26,12 +44,15 @@ export function AudioPlayback({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
+  // Any playback failure stays recoverable: the play button retries by
+  // reloading the source instead of being permanently disabled.
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [duration, setDuration] = useState(
     Number.isFinite(durationHint) && durationHint > 0 ? durationHint : 0,
   );
   const [currentTime, setCurrentTime] = useState(0);
 
+  const failed = errorMessage !== null;
   const safeDuration = Number.isFinite(duration) && duration > 0 ? duration : 0;
   const progressPercent =
     safeDuration > 0
@@ -40,38 +61,52 @@ export function AudioPlayback({
 
   async function togglePlay() {
     const audio = audioRef.current;
-    if (!audio || failed) {
+    if (!audio) {
       return;
     }
 
-    if (audio.paused) {
-      if (audio.ended || (safeDuration > 0 && audio.currentTime >= safeDuration)) {
-        try {
-          audio.currentTime = 0;
-        } catch {
-          // Ignore; the browser will start from the beginning if ended.
-        }
-        setCurrentTime(0);
-      }
-      try {
-        setLoading(true);
-        await audio.play();
-      } catch (error) {
-        setLoading(false);
-        // A quick pause/seek can abort a pending play() call; that is not a
-        // format error, so keep the player usable.
-        if (
-          typeof error === "object" &&
-          error !== null &&
-          "name" in error &&
-          (error as { name?: string }).name === "AbortError"
-        ) {
-          return;
-        }
-        setFailed(true);
-      }
-    } else {
+    if (!audio.paused) {
       audio.pause();
+      return;
+    }
+
+    // Retry after any previous failure: reload the media source and clear the
+    // error before asking the browser to play again.
+    if (failed) {
+      setErrorMessage(null);
+      try {
+        audio.load();
+      } catch {
+        // Reloading is best-effort; play() below will surface real failures.
+      }
+    }
+
+    if (audio.ended || (safeDuration > 0 && audio.currentTime >= safeDuration)) {
+      try {
+        audio.currentTime = 0;
+      } catch {
+        // Ignore; the browser will start from the beginning if ended.
+      }
+      setCurrentTime(0);
+    }
+
+    try {
+      setLoading(true);
+      await audio.play();
+    } catch (error) {
+      setLoading(false);
+      const name = errorName(error);
+      // A quick pause/seek can abort a pending play() call; that is not a
+      // format error, so leave the player usable without showing an error.
+      if (name === "AbortError") {
+        return;
+      }
+      // A gesture/autoplay policy rejection can succeed on a later tap.
+      setErrorMessage(
+        name === "NotAllowedError"
+          ? BLOCKED_ERROR_MESSAGE
+          : FORMAT_ERROR_MESSAGE,
+      );
     }
   }
 
@@ -90,11 +125,11 @@ export function AudioPlayback({
   }
 
   return (
-    <div className="flex w-full items-center gap-3">
+    <div className="flex w-full items-center gap-4">
       <audio
         ref={audioRef}
         src={src}
-        preload="metadata"
+        preload="auto"
         playsInline
         onLoadedMetadata={(event) => {
           const length = event.currentTarget.duration;
@@ -102,6 +137,7 @@ export function AudioPlayback({
             setDuration(length);
             onDuration?.(length);
           }
+          setErrorMessage(null);
           setLoading(false);
         }}
         onTimeUpdate={(event) => {
@@ -116,11 +152,14 @@ export function AudioPlayback({
         onWaiting={() => setLoading(true)}
         onPlaying={() => {
           setLoading(false);
-          setFailed(false);
+          setErrorMessage(null);
         }}
-        onCanPlay={() => setLoading(false)}
+        onCanPlay={() => {
+          setLoading(false);
+          setErrorMessage(null);
+        }}
         onError={() => {
-          setFailed(true);
+          setErrorMessage(FORMAT_ERROR_MESSAGE);
           setPlaying(false);
           setLoading(false);
         }}
@@ -130,8 +169,8 @@ export function AudioPlayback({
       <button
         type="button"
         onClick={() => void togglePlay()}
-        disabled={failed}
         aria-label={playing ? "Pause recording" : "Play recording"}
+        title={failed ? "Try playing the recording again" : undefined}
         className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 disabled:cursor-not-allowed disabled:opacity-40"
       >
         {loading ? (
@@ -202,9 +241,9 @@ export function AudioPlayback({
           <span>{formatTime(currentTime)}</span>
           <span>{safeDuration > 0 ? formatTime(safeDuration) : "--:--"}</span>
         </div>
-        {failed && (
-          <p role="alert" className="text-[11px] font-medium text-red-600">
-            This recording cannot be played in your browser. Try recording again.
+        {errorMessage && (
+          <p role="alert" className="text-center text-[11px] font-medium text-red-600">
+            {errorMessage}
           </p>
         )}
       </div>

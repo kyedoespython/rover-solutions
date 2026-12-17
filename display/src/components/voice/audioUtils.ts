@@ -112,6 +112,55 @@ export function audioUploadFilename(blob: Blob, baseName: string): string {
   return `${baseName}.${extension}`;
 }
 
+// Some browsers finish a recording with an empty MIME type. Sniff the
+// container signature so the blob gets a playable type and a matching upload
+// filename across Chrome, Edge, Firefox, and Safari/iOS.
+export async function ensureAudioBlobType(
+  blob: Blob,
+  fallback = "audio/webm",
+): Promise<Blob> {
+  if (blob.type) {
+    return blob;
+  }
+
+  let type = fallback;
+  try {
+    const head = new Uint8Array(await blob.slice(0, 12).arrayBuffer());
+    const matches = (offset: number, text: string) =>
+      head.length >= offset + text.length &&
+      Array.from(text).every(
+        (char, index) => head[offset + index] === char.charCodeAt(0),
+      );
+
+    if (matches(0, "RIFF") && matches(8, "WAVE")) {
+      type = "audio/wav";
+    } else if (matches(0, "OggS")) {
+      type = "audio/ogg";
+    } else if (matches(0, "fLaC")) {
+      type = "audio/flac";
+    } else if (
+      head.length >= 4 &&
+      head[0] === 0x1a &&
+      head[1] === 0x45 &&
+      head[2] === 0xdf &&
+      head[3] === 0xa3
+    ) {
+      type = "audio/webm";
+    } else if (matches(4, "ftyp")) {
+      type = "audio/mp4";
+    } else if (
+      matches(0, "ID3") ||
+      (head.length >= 2 && head[0] === 0xff && (head[1] & 0xe0) === 0xe0)
+    ) {
+      type = "audio/mpeg";
+    }
+  } catch {
+    // Keep the fallback type when the blob cannot be inspected.
+  }
+
+  return blob.slice(0, blob.size, type);
+}
+
 // Encode an AudioBuffer directly as a mono 16 kHz 16-bit PCM WAV.
 //
 // Resampling is done with linear interpolation in plain JavaScript instead of

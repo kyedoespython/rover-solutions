@@ -20,6 +20,7 @@ import {
   createMediaRecorder,
   decodeAudioBlob,
   encodeWavMono16k,
+  ensureAudioBlobType,
 } from "../voice/audioUtils";
 import { MicrophoneAccessDialog } from "../voice/MicrophoneAccessDialog";
 import {
@@ -87,7 +88,7 @@ function formatTimestamp(value: string | null): string {
 }
 
 const fieldClass =
-  "w-full rounded-lg bg-black/[0.035] px-3 py-2 text-sm text-black placeholder:text-black/35 outline-none transition-shadow focus:ring-2 focus:ring-blue-600/25";
+  "w-full rounded-lg bg-white px-4 py-2.5 text-sm text-black placeholder:text-black/35 outline-none transition-shadow focus:ring-2 focus:ring-blue-600/25";
 
 function NavAction({
   label,
@@ -115,7 +116,7 @@ function NavAction({
       onClick={onClick}
       disabled={disabled}
       aria-label={ariaLabel}
-      className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-35 ${tone}`}
+      className={`rounded-md px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-35 ${tone}`}
     >
       {label}
     </button>
@@ -167,6 +168,12 @@ export function PipelinesPanel() {
   const latestUrlRef = useRef<string | null>(null);
   const loadingRequestRef = useRef(0);
   const editorRef = useRef<HTMLElement | null>(null);
+  // Bumped whenever a fresh recording starts so a slow IndexedDB restore can
+  // never overwrite or revoke the newer recording's playback URL.
+  const recordingVersionRef = useRef(0);
+  // Only scroll to the editor/read card when the bottom navigation changes
+  // modes; a summary arriving should not push the recording player offscreen.
+  const scrollEditorOnModeChangeRef = useRef(false);
 
   function replaceLatestAudioUrl(blob: Blob | null): string | null {
     if (latestUrlRef.current) {
@@ -187,16 +194,26 @@ export function PipelinesPanel() {
   useEffect(() => {
     mountedRef.current = true;
     const discardedRecorders = discardedRecordersRef.current;
+    const restoreVersion = recordingVersionRef.current;
     let cancelled = false;
 
     void getCachedRecording().then((cached) => {
-      if (cancelled || !mountedRef.current || !cached) {
+      if (
+        cancelled ||
+        !mountedRef.current ||
+        !cached ||
+        recordingVersionRef.current !== restoreVersion
+      ) {
         return;
       }
-      setLatestBlob(cached.blob);
+      const cachedType = cached.blob.type || cached.mimeType || "audio/webm";
+      const cachedBlob = cached.blob.type
+        ? cached.blob
+        : cached.blob.slice(0, cached.blob.size, cachedType);
+      setLatestBlob(cachedBlob);
       setLatestDuration(cached.duration || 0);
       setLatestCreatedAt(cached.createdAt);
-      replaceLatestAudioUrl(cached.blob);
+      replaceLatestAudioUrl(cachedBlob);
     });
 
     return () => {
@@ -280,9 +297,11 @@ export function PipelinesPanel() {
 
   // Keep the editor/read card in view when the bottom nav changes modes.
   useEffect(() => {
-    if (mode !== "browse") {
-      editorRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    if (mode === "browse" || !scrollEditorOnModeChangeRef.current) {
+      return;
     }
+    scrollEditorOnModeChangeRef.current = false;
+    editorRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [mode, editingId]);
 
   function openMicrophoneDialog() {
@@ -358,6 +377,7 @@ export function PipelinesPanel() {
 
   function beginRecording(recorder: MediaRecorder) {
     clearRecordingTimer();
+    recordingVersionRef.current += 1;
     discardedRecordersRef.current.delete(recorder);
     replaceLatestAudioUrl(null);
     setLatestBlob(null);
@@ -461,14 +481,15 @@ export function PipelinesPanel() {
         ? Math.max(0, (nowMs() - startedAt) / 1000)
         : recordingSecondsRef.current;
 
-    const mimeType =
-      recorder.mimeType || chunksRef.current[0]?.type || "audio/webm";
-    const rawBlob = new Blob(chunksRef.current, { type: mimeType });
+    const recordedType = recorder.mimeType || chunksRef.current[0]?.type || "";
+    let rawBlob = new Blob(chunksRef.current, { type: recordedType });
 
     if (rawBlob.size === 0) {
       pushFlash("That recording came through empty. Please try again.", "error");
       return;
     }
+    rawBlob = await ensureAudioBlobType(rawBlob, "audio/webm");
+    const mimeType = rawBlob.type;
 
     setFinalizing(true);
     try {
@@ -585,6 +606,7 @@ export function PipelinesPanel() {
     setDraftTitle("");
     setDraftDescription("");
     setDraftMarkdown(summary ?? "");
+    scrollEditorOnModeChangeRef.current = true;
     setMode("edit");
   }
 
@@ -597,6 +619,7 @@ export function PipelinesPanel() {
     setDraftTitle(selectedPipeline.pipeline_title ?? "");
     setDraftDescription(selectedPipeline.pipeline_description ?? "");
     setDraftMarkdown(selectedPipeline.pipeline_markdown ?? "");
+    scrollEditorOnModeChangeRef.current = true;
     setMode("edit");
   }
 
@@ -605,6 +628,7 @@ export function PipelinesPanel() {
       pushFlash("Select a pipeline box first.", "error");
       return;
     }
+    scrollEditorOnModeChangeRef.current = true;
     setMode("view");
   }
 
@@ -710,71 +734,92 @@ export function PipelinesPanel() {
   );
 
   return (
-    <div className="flex h-full min-h-[420px] min-w-0 flex-col text-left">
+    <div className="flex h-full min-h-[420px] min-w-0 flex-col text-center">
       <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <div className="flex w-full flex-col gap-5 px-4 py-4 sm:px-6">
-          <header>
-            <h2 className="text-base font-semibold tracking-[-0.01em] text-black">
+        <div className="flex w-full flex-col items-center gap-7 px-4 py-6 sm:px-8 sm:py-8 lg:px-12">
+          <header className="w-full text-center">
+            <h2 className="text-lg font-semibold tracking-[-0.01em] text-black">
               Festre Pipeline
             </h2>
-            <p className="mt-0.5 text-xs text-black/50">
+            <p className="mx-auto mt-1.5 max-w-2xl text-sm leading-relaxed text-black/50">
               Record your voice, generate a Whisper summary, and save it as a
               markdown pipeline file.
             </p>
           </header>
 
-          {/* Compact microphone control, timer, and blue-on-white progress line. */}
-          <section className="flex flex-col gap-3" aria-label="Voice recording">
-            <div className="flex w-full flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={toggleRecording}
-                disabled={
-                  !user || summarizing || finalizing || microphoneRequesting
-                }
-                aria-pressed={isRecording}
-                aria-label={isRecording ? "Stop recording" : "Start recording"}
-                title={
-                  user
-                    ? isRecording
-                      ? "Stop recording"
-                      : "Start recording"
-                    : "Sign in to record audio."
-                }
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-                  isRecording
-                    ? "bg-blue-600 text-white hover:bg-blue-700"
-                    : "bg-black/[0.06] text-black hover:bg-black/10"
-                }`}
-              >
-                <svg
-                  className="h-5 w-5"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
+          {/* Centered microphone control, timer, and blue progress line. */}
+          <section
+            className="flex w-full flex-col items-center gap-4"
+            aria-label="Voice recording"
+          >
+            <div className="flex w-full flex-col items-center gap-3">
+              <div className="flex flex-wrap items-center justify-center gap-4">
+                <button
+                  type="button"
+                  onClick={toggleRecording}
+                  disabled={
+                    !user || summarizing || finalizing || microphoneRequesting
+                  }
+                  aria-pressed={isRecording}
+                  aria-label={isRecording ? "Stop recording" : "Start recording"}
+                  title={
+                    user
+                      ? isRecording
+                        ? "Stop recording"
+                        : "Start recording"
+                      : "Sign in to record audio."
+                  }
+                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white transition-all hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 disabled:cursor-not-allowed disabled:opacity-40 ${
+                    isRecording ? "ring-4 ring-blue-600/20" : ""
+                  }`}
                 >
-                  <rect x="9" y="2" width="6" height="12" rx="3" />
-                  <path d="M5 10a7 7 0 0 0 14 0" />
-                  <path d="M12 17v4" />
-                  <path d="M8 21h8" />
-                </svg>
-              </button>
+                  <svg
+                    className="h-5 w-5"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect x="9" y="2" width="6" height="12" rx="3" />
+                    <path d="M5 10a7 7 0 0 0 14 0" />
+                    <path d="M12 17v4" />
+                    <path d="M8 21h8" />
+                  </svg>
+                </button>
 
-              <span
-                className={`w-12 shrink-0 text-sm font-semibold tabular-nums ${
-                  isRecording ? "text-blue-600" : "text-black"
-                }`}
-                aria-live="off"
-              >
-                {formatSeconds(displaySeconds)}
-              </span>
+                <span
+                  className={`w-12 text-center text-base font-semibold tabular-nums ${
+                    isRecording ? "text-blue-600" : "text-black"
+                  }`}
+                  aria-live="off"
+                >
+                  {formatSeconds(displaySeconds)}
+                </span>
+
+                <span
+                  className={`text-center text-sm ${
+                    isRecording ? "font-medium text-blue-600" : "text-black/45"
+                  }`}
+                >
+                  {!user
+                    ? "Sign in to record"
+                    : isRecording
+                      ? "Recording…"
+                      : summarizing
+                        ? "Summarizing…"
+                        : finalizing
+                          ? "Processing recording…"
+                          : latestBlob
+                            ? "Latest recording"
+                            : "Click the microphone to record"}
+                </span>
+              </div>
 
               <div
-                className="h-1.5 min-w-[140px] flex-1 overflow-hidden rounded-full bg-white"
+                className="h-2 w-full overflow-hidden rounded-full bg-black/[0.08]"
                 role="progressbar"
                 aria-label="Recording length"
                 aria-valuemin={0}
@@ -789,27 +834,9 @@ export function PipelinesPanel() {
                   style={{ width: `${progressPercent}%` }}
                 />
               </div>
-
-              <span
-                className={`shrink-0 text-xs ${
-                  isRecording ? "font-medium text-blue-600" : "text-black/45"
-                }`}
-              >
-                {!user
-                  ? "Sign in to record"
-                  : isRecording
-                    ? "Recording…"
-                    : summarizing
-                      ? "Summarizing…"
-                      : finalizing
-                        ? "Processing recording…"
-                        : latestBlob
-                          ? "Latest recording"
-                          : "Click the microphone to record"}
-              </span>
             </div>
 
-            <p className="text-[11px] text-black/40 sm:pl-[52px]">
+            <p className="mx-auto max-w-2xl text-center text-xs leading-relaxed text-black/40">
               {user
                 ? isRecording
                   ? "Click the microphone again to stop. Only the latest recording is kept in the browser cache."
@@ -818,46 +845,44 @@ export function PipelinesPanel() {
             </p>
 
             {latestAudioUrl && (
-              <div className="w-full sm:pl-[52px]">
-                <div className="w-full max-w-xl rounded-xl bg-black/[0.035] p-3">
-                  <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-black/45">
-                        Latest recording
-                      </p>
-                      <p className="mt-0.5 truncate text-[10px] text-black/35">
-                        {latestCreatedAt
-                          ? `Cached ${formatTimestamp(latestCreatedAt)}`
-                          : "Latest recording cached"}
-                      </p>
-                    </div>
-                    {latestBlob && !summarizing && !finalizing && (
-                      <button
-                        type="button"
-                        onClick={() => void summarizeAudio(latestBlob)}
-                        className="shrink-0 rounded-md bg-blue-600/10 px-2.5 py-1.5 text-[11px] font-semibold text-blue-700 transition-colors hover:bg-blue-600/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/30"
-                      >
-                        Summarize latest
-                      </button>
-                    )}
+              <div className="w-full rounded-2xl bg-black/[0.035] p-4 text-center sm:p-5">
+                <div className="mb-3 flex flex-col items-center gap-2">
+                  <div className="min-w-0 w-full">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-black/45">
+                      Latest recording
+                    </p>
+                    <p className="mt-1 truncate text-[11px] text-black/35">
+                      {latestCreatedAt
+                        ? `Cached ${formatTimestamp(latestCreatedAt)}`
+                        : "Latest recording cached"}
+                    </p>
                   </div>
-                  <AudioPlayback
-                    key={latestAudioUrl}
-                    src={latestAudioUrl}
-                    durationHint={latestDuration}
-                    onDuration={(length) => {
-                      if (!isRecording) {
-                        setLatestDuration(length);
-                      }
-                    }}
-                  />
+                  {latestBlob && !summarizing && !finalizing && (
+                    <button
+                      type="button"
+                      onClick={() => void summarizeAudio(latestBlob)}
+                      className="shrink-0 rounded-md bg-blue-600/10 px-3 py-1.5 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-600/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/30"
+                    >
+                      Summarize latest
+                    </button>
+                  )}
                 </div>
+                <AudioPlayback
+                  key={latestAudioUrl}
+                  src={latestAudioUrl}
+                  durationHint={latestDuration}
+                  onDuration={(length) => {
+                    if (!isRecording) {
+                      setLatestDuration(length);
+                    }
+                  }}
+                />
               </div>
             )}
           </section>
 
           {summarizing && (
-            <div className="flex items-center gap-2 text-xs font-medium text-blue-600">
+            <div className="flex items-center justify-center gap-2 text-sm font-medium text-blue-600">
               <svg
                 className="h-4 w-4 animate-spin"
                 viewBox="0 0 24 24"
@@ -883,40 +908,40 @@ export function PipelinesPanel() {
           )}
 
           {summary !== null && (
-            <section className="rounded-xl bg-black/[0.025] p-4">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h3 className="text-sm font-semibold text-black">
+            <section className="w-full rounded-2xl bg-black/[0.025] p-5 text-center sm:p-7">
+              <div className="flex flex-col items-center gap-1">
+                <h3 className="text-base font-semibold text-black">
                   Fetched Whisper summary
                 </h3>
-                <span className="text-[11px] text-black/40">
+                <span className="text-xs text-black/40">
                   Ready to save as markdown
                 </span>
               </div>
               {topic && (
-                <div className="mt-3">
+                <div className="mt-4">
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-black/40">
                     Topic
                   </p>
-                  <p className="mt-1 text-sm font-semibold text-black">
+                  <p className="mt-1.5 text-base font-semibold text-black">
                     {topic}
                   </p>
                 </div>
               )}
               {transcript && (
-                <div className="mt-3">
+                <div className="mt-4">
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-black/40">
                     Transcript
                   </p>
-                  <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-black/60">
+                  <p className="mt-1.5 whitespace-pre-wrap text-center text-sm leading-relaxed text-black/60">
                     {transcript}
                   </p>
                 </div>
               )}
-              <div className="mt-3">
+              <div className="mt-4">
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-black/40">
                   Summary
                 </p>
-                <pre className="mt-1 whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-black/80">
+                <pre className="mt-1.5 whitespace-pre-wrap break-words text-center font-mono text-sm leading-relaxed text-black/80">
                   {summary || "Whisper returned an empty summary."}
                 </pre>
               </div>
@@ -926,14 +951,14 @@ export function PipelinesPanel() {
           {mode === "edit" && (
             <section
               ref={editorRef}
-              className="flex w-full flex-col gap-2"
+              className="flex w-full flex-col items-center gap-3 rounded-2xl bg-black/[0.025] p-5 text-center sm:p-7"
               aria-label="Pipeline markdown editor"
             >
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-black/40">
+              <p className="text-xs font-semibold uppercase tracking-wide text-black/40">
                 {editingId ? "Update pipeline markdown" : "Create pipeline markdown"}
               </p>
               <input
-                className={fieldClass}
+                className={`${fieldClass} text-center`}
                 type="text"
                 placeholder="Pipeline title"
                 aria-label="Pipeline title"
@@ -942,7 +967,7 @@ export function PipelinesPanel() {
                 onChange={(event) => setDraftTitle(event.target.value)}
               />
               <input
-                className={fieldClass}
+                className={`${fieldClass} text-center`}
                 type="text"
                 placeholder="Description (optional)"
                 aria-label="Pipeline description"
@@ -951,14 +976,14 @@ export function PipelinesPanel() {
                 onChange={(event) => setDraftDescription(event.target.value)}
               />
               <textarea
-                className={`${fieldClass} min-h-[180px] resize-y font-mono leading-relaxed`}
+                className={`${fieldClass} min-h-[240px] resize-y text-center font-mono leading-relaxed`}
                 placeholder="Markdown summary"
                 aria-label="Pipeline markdown"
                 maxLength={MARKDOWN_MAX_LENGTH}
                 value={draftMarkdown}
                 onChange={(event) => setDraftMarkdown(event.target.value)}
               />
-              <p className="text-right text-[11px] tabular-nums text-black/35">
+              <p className="text-center text-xs tabular-nums text-black/35">
                 {draftMarkdown.length.toLocaleString()} /{" "}
                 {MARKDOWN_MAX_LENGTH.toLocaleString()}
               </p>
@@ -968,13 +993,13 @@ export function PipelinesPanel() {
           {mode === "view" && selectedPipeline && (
             <section
               ref={editorRef}
-              className="flex w-full flex-col gap-2"
+              className="flex w-full flex-col items-center gap-3 rounded-2xl bg-black/[0.025] p-5 text-center sm:p-7"
               aria-label="Pipeline markdown"
             >
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-black/40">
+              <p className="text-xs font-semibold uppercase tracking-wide text-black/40">
                 Reading pipeline
               </p>
-              <h3 className="text-base font-semibold text-black">
+              <h3 className="text-lg font-semibold text-black">
                 {selectedPipeline.pipeline_title}
               </h3>
               {selectedPipeline.pipeline_description && (
@@ -982,35 +1007,37 @@ export function PipelinesPanel() {
                   {selectedPipeline.pipeline_description}
                 </p>
               )}
-              <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-black/80">
+              <pre className="w-full whitespace-pre-wrap break-words text-center font-mono text-sm leading-relaxed text-black/80">
                 {selectedPipeline.pipeline_markdown}
               </pre>
             </section>
           )}
 
-          {/* Dedicated section for saved markdown pipeline files. */}
+          {/* Dedicated, centered section for saved markdown pipeline files. */}
           <section
-            className="flex w-full flex-col gap-3 pb-4"
+            className="flex w-full flex-col items-center gap-4 pb-6"
             aria-label="Saved pipelines"
           >
-            <div className="flex items-baseline justify-between gap-2">
-              <h3 className="text-sm font-semibold text-black">
+            <div className="flex flex-col items-center gap-1">
+              <h3 className="text-base font-semibold text-black">
                 Saved pipelines
               </h3>
-              <span className="text-[11px] text-black/40">
+              <span className="text-xs text-black/40">
                 {pipelines.length} markdown file{pipelines.length === 1 ? "" : "s"}
               </span>
             </div>
 
             {loadingPipelines ? (
-              <p className="text-xs text-black/45">Loading pipelines…</p>
+              <p className="text-center text-sm text-black/45">
+                Loading pipelines…
+              </p>
             ) : pipelines.length === 0 ? (
-              <p className="text-xs leading-relaxed text-black/45">
+              <p className="mx-auto max-w-2xl text-center text-sm leading-relaxed text-black/45">
                 No pipelines saved yet. Record a voice note above or use the
                 bottom navigation to create a markdown pipeline.
               </p>
             ) : (
-              <div className="grid w-full grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+              <div className="grid w-full grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-3 sm:gap-4">
                 {pipelines.map((pipeline) => {
                   const isSelected = pipeline.pipeline_id === selectedId;
                   return (
@@ -1019,24 +1046,24 @@ export function PipelinesPanel() {
                       type="button"
                       onClick={() => setSelectedId(pipeline.pipeline_id)}
                       aria-pressed={isSelected}
-                      className={`flex min-h-[88px] w-full flex-col rounded-lg border bg-white p-2.5 text-left transition-colors ${
+                      className={`flex min-h-[120px] w-full flex-col items-center rounded-xl border bg-white p-4 text-center transition-colors ${
                         isSelected
                           ? "border-blue-600 ring-2 ring-blue-600/15"
                           : "border-black/15 hover:border-blue-600/60"
                       }`}
                     >
-                      <span className="block truncate text-xs font-semibold text-black">
+                      <span className="block w-full truncate text-sm font-semibold text-black">
                         {pipeline.pipeline_title}
                       </span>
                       {pipeline.pipeline_description && (
-                        <span className="mt-0.5 block truncate text-[10px] text-black/50">
+                        <span className="mt-1 block w-full truncate text-xs text-black/50">
                           {pipeline.pipeline_description}
                         </span>
                       )}
-                      <span className="mt-1.5 line-clamp-2 block whitespace-pre-wrap break-words font-mono text-[10px] leading-snug text-black/60">
+                      <span className="mt-2.5 line-clamp-3 block w-full whitespace-pre-wrap break-words text-center font-mono text-[11px] leading-snug text-black/60">
                         {pipeline.pipeline_markdown}
                       </span>
-                      <span className="mt-auto block pt-1.5 text-[9px] text-black/35">
+                      <span className="mt-auto block pt-2 text-[10px] text-black/35">
                         {formatTimestamp(
                           pipeline.pipeline_updated_at ??
                             pipeline.pipeline_created_at,
@@ -1054,9 +1081,9 @@ export function PipelinesPanel() {
       {/* Bottom navigation: the only place CRUD is performed in Pipelines. */}
       <nav
         aria-label="Pipeline CRUD navigation"
-        className="shrink-0 bg-white px-4 py-2"
+        className="shrink-0 bg-white px-4 py-3"
       >
-        <div className="flex w-full flex-wrap items-center justify-center gap-1">
+        <div className="mx-auto flex w-full flex-wrap items-center justify-center gap-2">
           {mode === "browse" && (
             <>
               <NavAction
