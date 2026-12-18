@@ -161,18 +161,22 @@ export async function ensureAudioBlobType(
   return blob.slice(0, blob.size, type);
 }
 
-// Encode an AudioBuffer directly as a mono 16 kHz 16-bit PCM WAV.
+// Encode channel data as a mono 16 kHz 16-bit PCM WAV.
 //
 // Resampling is done with linear interpolation in plain JavaScript instead of
 // OfflineAudioContext: rendering an offline context after a recording can hang
 // or crash WebKit on some iOS versions, which left the page blank.
-export function encodeWavMono16k(buffer: AudioBuffer): Blob {
+function encodeWavMono16kChannels(
+  channels: Float32Array[],
+  sourceRate: number,
+  sourceFrames: number,
+): Blob {
   const targetRate = 16000;
-  const sourceRate = buffer.sampleRate;
-  const sourceFrames = buffer.length;
-  const channelCount = Math.max(1, buffer.numberOfChannels);
-
-  const outputFrames = Math.max(1, Math.ceil(buffer.duration * targetRate));
+  const safeSourceRate = sourceRate > 0 ? sourceRate : targetRate;
+  const outputFrames = Math.max(
+    1,
+    Math.ceil((sourceFrames / safeSourceRate) * targetRate),
+  );
   const dataSize = outputFrames * 2;
 
   const wav = new ArrayBuffer(44 + dataSize);
@@ -198,20 +202,15 @@ export function encodeWavMono16k(buffer: AudioBuffer): Blob {
   writeString(36, "data");
   view.setUint32(40, dataSize, true);
 
-  const channels: Float32Array[] = [];
-  for (let c = 0; c < channelCount; c += 1) {
-    channels.push(buffer.getChannelData(c));
-  }
-
   let offset = 44;
   for (let i = 0; i < outputFrames; i += 1) {
-    const position = (i * sourceRate) / targetRate;
+    const position = (i * safeSourceRate) / targetRate;
     const index = Math.min(Math.floor(position), Math.max(0, sourceFrames - 1));
     const next = Math.min(index + 1, Math.max(0, sourceFrames - 1));
     const fraction = position - Math.floor(position);
 
     let sample = 0;
-    if (sourceFrames > 0) {
+    if (sourceFrames > 0 && channels.length > 0) {
       for (const channel of channels) {
         const a = channel[index] ?? 0;
         const b = channel[next] ?? 0;
@@ -230,4 +229,146 @@ export function encodeWavMono16k(buffer: AudioBuffer): Blob {
   }
 
   return new Blob([wav], { type: "audio/wav" });
+}
+
+// Encode an AudioBuffer directly as a mono 16 kHz 16-bit PCM WAV.
+export function encodeWavMono16k(buffer: AudioBuffer): Blob {
+  const channelCount = Math.max(1, buffer.numberOfChannels);
+  const channels: Float32Array[] = [];
+  for (let c = 0; c < channelCount; c += 1) {
+    channels.push(buffer.getChannelData(c));
+  }
+  return encodeWavMono16kChannels(channels, buffer.sampleRate, buffer.length);
+}
+
+// Encode raw mono PCM samples captured through Web Audio as a mono 16 kHz
+// 16-bit PCM WAV.
+export function encodePcmMono16k(
+  samples: Float32Array,
+  sampleRate: number,
+): Blob {
+  return encodeWavMono16kChannels([samples], sampleRate, samples.length);
+}
+
+export type PcmCapture = {
+  // Stop capturing and return the recorded mono samples, or null when no
+  // audio was captured (for example when the audio context never resumed).
+  stop: () => { samples: Float32Array; sampleRate: number } | null;
+  cancel: () => void;
+};
+
+// Capture mono PCM directly from a microphone stream through the Web Audio
+// API. Some embedded browsers (including VS Code's Simple Browser) can record
+// MediaRecorder WebM/Opus audio but cannot decode or play it back, so keeping
+// uncompressed samples lets us encode a playable WAV without decoding.
+export function createPcmCapture(stream: MediaStream): PcmCapture | null {
+  const Ctor =
+    window.AudioContext || (window as AudioContextWindow).webkitAudioContext;
+  if (!Ctor) {
+    return null;
+  }
+
+  let context: AudioContext;
+  try {
+    context = new Ctor();
+  } catch {
+    return null;
+  }
+
+  let source: MediaStreamAudioSourceNode | null = null;
+  let processor: ScriptProcessorNode | null = null;
+  let mute: GainNode | null = null;
+  let stopped = false;
+  const chunks: Float32Array[] = [];
+  let totalFrames = 0;
+
+  const teardown = () => {
+    if (stopped) {
+      return;
+    }
+    stopped = true;
+    if (processor) {
+      processor.onaudioprocess = null;
+    }
+    try {
+      source?.disconnect();
+    } catch {
+      // Ignore nodes that were already disconnected.
+    }
+    try {
+      processor?.disconnect();
+    } catch {
+      // Ignore nodes that were already disconnected.
+    }
+    try {
+      mute?.disconnect();
+    } catch {
+      // Ignore nodes that were already disconnected.
+    }
+    void context.close().catch(() => {});
+  };
+
+  try {
+    if (typeof context.createScriptProcessor !== "function") {
+      teardown();
+      return null;
+    }
+    // iOS/Safari and strict autoplay policies may start the context suspended.
+    if (context.state === "suspended") {
+      void context.resume().catch(() => {});
+    }
+    source = context.createMediaStreamSource(stream);
+    processor = context.createScriptProcessor(4096, 1, 1);
+    mute = context.createGain();
+    mute.gain.value = 0;
+
+    processor.onaudioprocess = (event) => {
+      if (stopped) {
+        return;
+      }
+      const input = event.inputBuffer.getChannelData(0);
+      if (input.length === 0) {
+        return;
+      }
+      const copy = new Float32Array(input.length);
+      copy.set(input);
+      chunks.push(copy);
+      totalFrames += copy.length;
+    };
+
+    source.connect(processor);
+    processor.connect(mute);
+    mute.connect(context.destination);
+  } catch {
+    teardown();
+    return null;
+  }
+
+  return {
+    stop() {
+      if (stopped) {
+        return null;
+      }
+      const sampleRate = context.sampleRate;
+      if (chunks.length === 0 || totalFrames === 0) {
+        teardown();
+        return null;
+      }
+      const samples = new Float32Array(totalFrames);
+      let offset = 0;
+      for (const chunk of chunks) {
+        samples.set(chunk, offset);
+        offset += chunk.length;
+      }
+      chunks.length = 0;
+      totalFrames = 0;
+      teardown();
+      return { samples, sampleRate };
+    },
+    cancel() {
+      chunks.length = 0;
+      totalFrames = 0;
+      teardown();
+    },
+  };
 }

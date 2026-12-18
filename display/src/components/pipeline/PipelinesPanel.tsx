@@ -18,9 +18,12 @@ import { AudioPlayback } from "../voice/AudioPlayback";
 import {
   audioUploadFilename,
   createMediaRecorder,
+  createPcmCapture,
   decodeAudioBlob,
+  encodePcmMono16k,
   encodeWavMono16k,
   ensureAudioBlobType,
+  type PcmCapture,
 } from "../voice/audioUtils";
 import { MicrophoneAccessDialog } from "../voice/MicrophoneAccessDialog";
 import {
@@ -159,6 +162,10 @@ export function PipelinesPanel() {
   const [summary, setSummary] = useState<string | null>(null);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const pcmCaptureRef = useRef<{
+    recorder: MediaRecorder;
+    capture: PcmCapture;
+  } | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
   const recordingStartedAtRef = useRef(0);
@@ -227,6 +234,9 @@ export function PipelinesPanel() {
         window.clearInterval(timerRef.current);
         timerRef.current = null;
       }
+      const pcmOwner = pcmCaptureRef.current;
+      pcmCaptureRef.current = null;
+      pcmOwner?.capture.cancel();
       const recorder = mediaRecorderRef.current;
       mediaRecorderRef.current = null;
       if (recorder) {
@@ -377,6 +387,12 @@ export function PipelinesPanel() {
 
   function beginRecording(recorder: MediaRecorder) {
     clearRecordingTimer();
+    pcmCaptureRef.current?.capture.cancel();
+    pcmCaptureRef.current = null;
+    const pcmCapture = createPcmCapture(recorder.stream);
+    if (pcmCapture) {
+      pcmCaptureRef.current = { recorder, capture: pcmCapture };
+    }
     recordingVersionRef.current += 1;
     discardedRecordersRef.current.delete(recorder);
     replaceLatestAudioUrl(null);
@@ -424,6 +440,10 @@ export function PipelinesPanel() {
 
   function handleRecorderError(recorder: MediaRecorder) {
     discardedRecordersRef.current.add(recorder);
+    if (pcmCaptureRef.current?.recorder === recorder) {
+      pcmCaptureRef.current.capture.cancel();
+      pcmCaptureRef.current = null;
+    }
     recorder.stream.getTracks().forEach((track) => track.stop());
     if (mediaRecorderRef.current === recorder) {
       mediaRecorderRef.current = null;
@@ -461,12 +481,22 @@ export function PipelinesPanel() {
       mediaRecorderRef.current = null;
       clearRecordingTimer();
     }
+
+    const pcmOwner = pcmCaptureRef.current;
+    const pcmCapture =
+      pcmOwner?.recorder === recorder ? pcmOwner.capture : null;
+    if (pcmOwner?.recorder === recorder) {
+      pcmCaptureRef.current = null;
+    }
+    const discarded =
+      discardedRecordersRef.current.has(recorder) || !mountedRef.current;
+    const pcm = discarded ? null : (pcmCapture?.stop() ?? null);
+    if (discarded) {
+      pcmCapture?.cancel();
+    }
     recorder.stream.getTracks().forEach((track) => track.stop());
 
-    if (
-      discardedRecordersRef.current.has(recorder) ||
-      !mountedRef.current
-    ) {
+    if (discarded) {
       if (wasActive && mountedRef.current) {
         setIsRecording(false);
       }
@@ -484,7 +514,7 @@ export function PipelinesPanel() {
     const recordedType = recorder.mimeType || chunksRef.current[0]?.type || "";
     let rawBlob = new Blob(chunksRef.current, { type: recordedType });
 
-    if (rawBlob.size === 0) {
+    if (rawBlob.size === 0 && !pcm) {
       pushFlash("That recording came through empty. Please try again.", "error");
       return;
     }
@@ -498,13 +528,20 @@ export function PipelinesPanel() {
         recordingSecondsRef.current,
         elapsedSeconds,
       );
-      try {
-        const buffer = await decodeAudioBlob(rawBlob);
-        durationSeconds = buffer.duration;
-        finalized = encodeWavMono16k(buffer);
-      } catch {
-        // Fall back to the raw recording (webm/mp4) for the Whisper request.
-        finalized = rawBlob;
+      if (pcm && pcm.samples.length > 0 && pcm.sampleRate > 0) {
+        // Prefer the uncompressed capture: it plays everywhere as WAV even
+        // when the browser cannot decode its own MediaRecorder output.
+        durationSeconds = pcm.samples.length / pcm.sampleRate;
+        finalized = encodePcmMono16k(pcm.samples, pcm.sampleRate);
+      } else {
+        try {
+          const buffer = await decodeAudioBlob(rawBlob);
+          durationSeconds = buffer.duration;
+          finalized = encodeWavMono16k(buffer);
+        } catch {
+          // Fall back to the raw recording (webm/mp4) for the Whisper request.
+          finalized = rawBlob;
+        }
       }
 
       if (!mountedRef.current) {
