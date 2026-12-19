@@ -2,7 +2,7 @@
 // latest recording is cached locally), summarize it through Whisper into
 // markdown, and manage the saved markdown pipeline files. All create, read,
 // update and delete actions live in the bottom navigation inside this panel.
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useAuth } from "../../contexts/auth";
 import { useFlash } from "../../contexts/flash";
@@ -31,15 +31,10 @@ import {
   getCachedRecording,
   saveLatestRecording,
 } from "./recordingCache";
-import type { PipelineStage } from "./PipelineFlowDiagram";
-
-// Mermaid is heavy, so load the diagram component only when the Pipelines
-// panel renders.
-const PipelineFlowDiagram = lazy(() =>
-  import("./PipelineFlowDiagram").then((module) => ({
-    default: module.PipelineFlowDiagram,
-  })),
-);
+import {
+  PipelineFlowDiagram,
+  type PipelineStage,
+} from "./PipelineFlowDiagram";
 
 export type PipelineFile = {
   pipeline_id: string;
@@ -961,15 +956,7 @@ export function PipelinesPanel() {
               </span>
             </div>
             <div className="mt-4">
-              <Suspense
-                fallback={
-                  <p className="py-4 text-center text-xs text-black/45">
-                    Loading flow diagram…
-                  </p>
-                }
-              >
-                <PipelineFlowDiagram stage={pipelineStage} />
-              </Suspense>
+              <PipelineFlowDiagram stage={pipelineStage} topic={topic} />
             </div>
           </section>
 

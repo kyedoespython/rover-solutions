@@ -100,11 +100,12 @@ flowchart LR
 
 ### Live pipeline flow
 
-The Pipelines panel renders a live Mermaid flowchart of the action steps
-(record, cache, finalize, Whisper transcription, Groq summary, prefill, and
-save). Each step is coloured as pending, active, or done, and the diagram
-updates in real time as the recording moves through the pipeline. Mermaid is
-loaded on demand so it does not affect the initial page load.
+The Pipelines panel renders a black-bordered flow of action boxes (record
+voice, Whisper transcription, Groq model, the generated action title, and
+save), connected by lines that carry an animated blue flow while an action is
+running. Each box is coloured as pending, active, or done, and the action
+title box shows the topic/title produced by Whisper + Groq (for example,
+"Flask Server").
 
 ### Saved pipelines
 

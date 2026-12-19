@@ -1,16 +1,7 @@
-// Live Mermaid flowchart for the Pipelines action flow. Each step is coloured
-// by state (done / active / pending) so the diagram updates in real time as the
-// user records, transcribes, summarizes, and saves a pipeline.
-import { useEffect, useRef, useState } from "react";
-import mermaid from "mermaid";
-
-mermaid.initialize({
-  startOnLoad: false,
-  theme: "default",
-  securityLevel: "strict",
-  fontFamily: "inherit",
-});
-
+// Live visual flow for the Pipelines actions: a row of black-bordered div boxes
+// connected by lines that carry an animated blue flow while an action runs.
+// The "Action title" box shows the topic/title produced by Whisper + Groq
+// (for example, asking to create a Python Flask server shows "Flask Server").
 export type PipelineStage =
   | "idle"
   | "recording"
@@ -20,118 +11,128 @@ export type PipelineStage =
   | "saving"
   | "saved";
 
-type Step = { id: string; label: string };
-
-const STEPS: Step[] = [
-  { id: "A", label: "Record voice" },
-  { id: "B", label: "Cache latest (IndexedDB)" },
-  { id: "C", label: "Finalize WAV 16 kHz" },
-  { id: "D", label: "Whisper v3 Turbo" },
-  { id: "E", label: "Groq summary" },
-  { id: "F", label: "Prefill markdown" },
-  { id: "G", label: "Save pipeline_files" },
-];
+type Step = { id: string; label: string; sub: string };
 
 function stepStates(stage: PipelineStage): { done: string[]; active: string[] } {
   switch (stage) {
     case "recording":
-      return { done: [], active: ["A"] };
+      return { done: [], active: ["record"] };
     case "finalizing":
-      return { done: ["A", "B"], active: ["C"] };
+      return { done: ["record"], active: ["whisper"] };
     case "summarizing":
-      return { done: ["A", "B", "C"], active: ["D", "E"] };
+      return { done: ["record"], active: ["whisper", "groq"] };
     case "ready":
-      return { done: ["A", "B", "C", "D", "E", "F"], active: [] };
+      return { done: ["record", "whisper", "groq", "topic"], active: [] };
     case "saving":
-      return { done: ["A", "B", "C", "D", "E", "F"], active: ["G"] };
+      return { done: ["record", "whisper", "groq", "topic"], active: ["save"] };
     case "saved":
-      return { done: STEPS.map((step) => step.id), active: [] };
+      return { done: ["record", "whisper", "groq", "topic", "save"], active: [] };
     default:
       return { done: [], active: [] };
   }
 }
 
-function buildChart(stage: PipelineStage): string {
-  const { done, active } = stepStates(stage);
-  const pending = STEPS.map((step) => step.id).filter(
-    (id) => !done.includes(id) && !active.includes(id),
+function CheckIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-3.5 w-3.5"
+      aria-hidden="true"
+    >
+      <path d="M5 13l4 4L19 7" />
+    </svg>
   );
-  const classLine = (name: string, ids: string[]) =>
-    ids.length > 0 ? `    class ${ids.join(",")} ${name};` : "";
-
-  const edges = STEPS.map((step, index) =>
-    index === STEPS.length - 1
-      ? `    ${step.id}["${step.label}"]`
-      : `    ${step.id}["${step.label}"] --> ${STEPS[index + 1].id}`,
-  ).join("\n");
-
-  return `flowchart LR
-${edges}
-    classDef done fill:#dcfce7,stroke:#16a34a,color:#14532d;
-    classDef active fill:#dbeafe,stroke:#2563eb,color:#1e3a8a,stroke-width:3px;
-    classDef pending fill:#f3f4f6,stroke:#9ca3af,color:#6b7280;
-${classLine("done", done)}
-${classLine("active", active)}
-${classLine("pending", pending)}`;
 }
 
-// Legend shown under the diagram so the state colours are self-explanatory.
-const LEGEND = [
-  { label: "Active", className: "bg-blue-100 border-2 border-blue-600" },
-  { label: "Done", className: "bg-green-100 border border-green-600" },
-  { label: "Pending", className: "bg-gray-100 border border-gray-400" },
-];
+export function PipelineFlowDiagram({
+  stage,
+  topic,
+}: {
+  stage: PipelineStage;
+  topic?: string | null;
+}) {
+  const { done, active } = stepStates(stage);
+  const cleanTopic = (topic ?? "").trim();
+  const hasTopic = cleanTopic.length > 0;
 
-export function PipelineFlowDiagram({ stage }: { stage: PipelineStage }) {
-  const [svg, setSvg] = useState("");
-  const [failed, setFailed] = useState(false);
-  const renderCount = useRef(0);
-
-  useEffect(() => {
-    let cancelled = false;
-    const id = `pipeline-flow-${renderCount.current++}`;
-    mermaid
-      .render(id, buildChart(stage))
-      .then((result) => {
-        if (!cancelled) {
-          setSvg(result.svg);
-          setFailed(false);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setFailed(true);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [stage]);
-
-  if (failed) {
-    return (
-      <p className="py-4 text-center text-xs text-black/45">
-        Pipeline diagram unavailable.
-      </p>
-    );
-  }
+  const steps: Step[] = [
+    { id: "record", label: "Record voice", sub: "Microphone" },
+    { id: "whisper", label: "Whisper v3 Turbo", sub: "Transcribe" },
+    { id: "groq", label: "Groq model", sub: "Topic + summary" },
+    {
+      id: "topic",
+      label: hasTopic ? cleanTopic : "Action title",
+      sub: hasTopic ? "Generated title" : "Awaiting Whisper + Groq",
+    },
+    { id: "save", label: "Save pipeline", sub: "pipeline_files" },
+  ];
 
   return (
-    <div className="flex flex-col items-center gap-3">
-      <div
-        className="pipeline-flow max-w-full overflow-x-auto [scrollbar-width:thin]"
-        dangerouslySetInnerHTML={{ __html: svg }}
-      />
-      <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
-        {LEGEND.map((item) => (
-          <span
-            key={item.label}
-            className="inline-flex items-center gap-1.5 text-[10px] text-black/45"
-          >
-            <span className={`h-2.5 w-2.5 rounded-sm ${item.className}`} />
-            {item.label}
-          </span>
-        ))}
+    <div className="w-full overflow-x-auto pb-1 [scrollbar-width:thin]">
+      <style>{`@keyframes pipeline-blue-flow { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } } .pipeline-blue-flow { animation: pipeline-blue-flow 0.9s linear infinite; }`}</style>
+      <div className="mx-auto flex min-w-max items-center justify-center rounded-2xl border-2 border-black bg-white px-4 py-5 sm:px-6 sm:py-6">
+        {steps.map((step, index) => {
+          const stepDone = done.includes(step.id);
+          const stepActive = active.includes(step.id);
+          const isTopic = step.id === "topic";
+          const next = steps[index + 1];
+          const connectorFlowing = next ? active.includes(next.id) : false;
+          const connectorDone = next
+            ? done.includes(step.id) && done.includes(next.id)
+            : false;
+
+          return (
+            <div key={step.id} className="flex items-center">
+              <div
+                className={`flex min-w-[140px] max-w-[210px] flex-col items-center justify-center gap-1 rounded-xl border-2 px-4 py-3 text-center transition-colors sm:min-w-[160px] sm:px-5 sm:py-4 ${
+                  stepActive
+                    ? "border-blue-600 bg-blue-50 text-blue-800 shadow-[0_0_0_3px_rgba(37,99,235,0.15)]"
+                    : stepDone
+                      ? "border-black bg-white text-black"
+                      : "border-black/30 bg-white text-black/40"
+                } ${isTopic && hasTopic ? "border-black" : ""}`}
+              >
+                <span
+                  className={`flex items-center justify-center gap-1.5 text-sm font-semibold leading-tight sm:text-base ${
+                    isTopic && hasTopic ? "break-words" : ""
+                  }`}
+                >
+                  {stepDone && !stepActive && (
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-black text-white">
+                      <CheckIcon />
+                    </span>
+                  )}
+                  {step.label}
+                </span>
+                <span
+                  className={`text-[11px] ${
+                    stepActive ? "text-blue-700/70" : "text-black/35"
+                  }`}
+                >
+                  {stepActive ? "In progress…" : step.sub}
+                </span>
+              </div>
+
+              {next && (
+                <span
+                  className={`relative mx-1 h-[3px] w-9 shrink-0 overflow-hidden rounded-full sm:mx-2 sm:w-14 ${
+                    connectorDone ? "bg-blue-600" : "bg-black/20"
+                  }`}
+                  aria-hidden="true"
+                >
+                  {connectorFlowing && (
+                    <span className="pipeline-blue-flow absolute inset-y-0 left-0 w-1/2 rounded-full bg-blue-600" />
+                  )}
+                </span>
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

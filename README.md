@@ -308,9 +308,11 @@ markdown pipeline files into one section.
 - **CRUD:** create, read, update, and delete pipeline markdown files through the
   bottom navigation inside the Pipelines panel. Only the title, description,
   and markdown are stored in the database.
-- **Live Mermaid flow:** a Mermaid flowchart in the Pipelines panel visualizes
-  the pipeline actions in real time, colouring each step (record, cache,
-  finalize, Whisper, Groq summary, prefill, save) as pending, active, or done.
+- **Live pipeline flow:** the Pipelines panel shows a black-bordered flow of
+  action boxes (record voice, Whisper, Groq, the generated action title, and
+  save), connected by lines that carry an animated blue flow while an action is
+  running. The action title box displays the topic/title produced by Whisper +
+  Groq (for example, "Flask Server").
 
 ```mermaid
 flowchart LR
