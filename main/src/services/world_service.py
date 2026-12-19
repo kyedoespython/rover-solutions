@@ -29,7 +29,7 @@ def serialize_action(row: dict) -> dict:
     return {
         "action_id": row.get("action_id"),
         "action_name": row.get("action_name"),
-        "action_build_id": row.get("action_build_id"),
+        "build_id": row.get("build_id"),
         "action_status": row.get("action_status"),
         "action_started_at": row.get("action_started_at"),
         "action_completed_at": row.get("action_completed_at"),
@@ -60,7 +60,7 @@ def start_action(user_id: str, name: str, build_id: str | None = None) -> dict:
         "action_id": action_id,
         "user_id": user_id,
         "action_name": name or "AI action",
-        "action_build_id": build_id,
+        "build_id": build_id,
         "action_status": "running",
         "action_started_at": _now_iso(),
         "action_completed_at": None,

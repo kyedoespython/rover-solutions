@@ -56,8 +56,35 @@ erDiagram
     workspace_projects ||--o{ workspace_files : "contains (project_id)"
     workspace_files ||--o{ workspace_files : "parent of (parent_id)"
     accounts ||--o{ world_actions : "runs (user_id)"
-    build_files ||--o{ world_actions : "referenced by (action_build_id)"
+    build_files ||--o{ world_actions : "referenced by (build_id)"
 ```
+
+### Foreign key reference
+
+Every foreign-key column is named to match the column it references (for
+example `user_id` → `accounts.user_id`, `build_id` → `build_files.build_id`).
+The single exception is `workspace_files.parent_id`, a self-reference to
+`workspace_files.file_id` that keeps the conventional `parent_id` name.
+
+| Referencing table | Column | Referenced table | Referenced column | On delete |
+|---|---|---|---|---|
+| `authentication` | `user_id` | `accounts` | `user_id` | cascade |
+| `logins` | `user_id` | `accounts` | `user_id` | cascade |
+| `signups` | `user_id` | `accounts` | `user_id` | cascade |
+| `account_ip_addresses` | `ip_id` | `ip` | `ip_id` | cascade |
+| `account_ip_addresses` | `user_id` | `accounts` | `user_id` | cascade |
+| `contact` | `user_id` | `accounts` | `user_id` | set null |
+| `"Festre Voice"` | `user_id` | `accounts` | `user_id` | cascade |
+| `notes` | `note_id` | `note_data` | `note_id` | cascade |
+| `notes` | `user_id` | `accounts` | `user_id` | cascade |
+| `build_files` | `user_id` | `accounts` | `user_id` | cascade |
+| `pipeline_files` | `user_id` | `accounts` | `user_id` | cascade |
+| `workspace_projects` | `user_id` | `accounts` | `user_id` | cascade |
+| `workspace_files` | `project_id` | `workspace_projects` | `project_id` | cascade |
+| `workspace_files` | `user_id` | `accounts` | `user_id` | cascade |
+| `workspace_files` | `parent_id` | `workspace_files` | `file_id` | cascade |
+| `world_actions` | `user_id` | `accounts` | `user_id` | cascade |
+| `world_actions` | `build_id` | `build_files` | `build_id` | set null |
 
 `festre_voice` is the table currently created as `"Festre Voice"` in Supabase
 (quoted, with a space) for compatibility with `voice_route.py`.
@@ -301,7 +328,7 @@ AI action history shown on the World page.
 | `action_id` | `uuid` | no | `gen_random_uuid()` | **Primary key** |
 | `user_id` | `uuid` | no | | References `accounts(user_id)` `on delete cascade` |
 | `action_name` | `text` | no | | |
-| `action_build_id` | `uuid` | yes | | References `build_files(build_id)` `on delete set null` |
+| `build_id` | `uuid` | yes | | References `build_files(build_id)` `on delete set null` |
 | `action_status` | `text` | no | `'running'` | `check (action_status in ('running', 'completed', 'failed'))` |
 | `action_started_at` | `timestamptz` | no | `now()` | |
 | `action_completed_at` | `timestamptz` | yes | | |
@@ -311,7 +338,7 @@ AI action history shown on the World page.
 **Indexes:**
 - `world_actions_user_started_idx (user_id, action_started_at desc)`
 - `world_actions_running_idx (user_id) where action_status = 'running'`
-- `world_actions_build_idx (action_build_id)`
+- `world_actions_build_idx (build_id)`
 
 ---
 
@@ -733,7 +760,7 @@ create table if not exists public.world_actions (
   user_id             uuid not null
                       references public.accounts (user_id) on delete cascade,
   action_name         text not null,
-  action_build_id     uuid
+  build_id            uuid
                       references public.build_files (build_id) on delete set null,
   action_status       text not null default 'running'
                       check (action_status in ('running', 'completed', 'failed')),
@@ -752,7 +779,7 @@ create index if not exists world_actions_running_idx
   where action_status = 'running';
 
 create index if not exists world_actions_build_idx
-  on public.world_actions (action_build_id);
+  on public.world_actions (build_id);
 
 -- updated-at trigger ---------------------------------------------------------
 create or replace function public.touch_updated_at()

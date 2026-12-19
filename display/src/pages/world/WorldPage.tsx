@@ -7,7 +7,7 @@ import { getJson } from "../../lib/api";
 type WorldAction = {
   action_id: string;
   action_name: string;
-  action_build_id: string | null;
+  build_id: string | null;
   action_status: "running" | "completed" | "failed" | string;
   action_started_at: string | null;
   action_completed_at: string | null;
