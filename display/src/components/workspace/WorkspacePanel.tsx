@@ -101,11 +101,12 @@ export function WorkspacePanel() {
       }
       if (data?.ok) {
         setProjects(data.projects);
-      } else {
-        const errors = data?.errors ?? [
-          "Unable to load your workspace projects.",
-        ];
-        errors.forEach((error) => pushFlash(error, "error"));
+      } else if (data?.errors?.length) {
+        // Only surface concrete errors returned by the backend. A generic
+        // "could not load" popup is intentionally omitted here so opening the
+        // workspace never flashes a misleading message when there is simply
+        // nothing to show (e.g. a transient request failure).
+        data.errors.forEach((error) => pushFlash(error, "error"));
       }
       setProjectsLoading(false);
     }
