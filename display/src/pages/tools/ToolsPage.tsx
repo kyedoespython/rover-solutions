@@ -9,14 +9,16 @@ import { BuildPanel } from "../../components/build/BuildPanel";
 import { HomeNavigation } from "../../components/navigation/HomeNavigation";
 import { NotesPanel } from "../../components/notes/NotesPanel";
 import { PipelinesPanel } from "../../components/pipeline/PipelinesPanel";
+import { WorkspacePanel } from "../../components/workspace/WorkspacePanel";
 import { useAuth } from "../../contexts/auth";
 
-type ToolId = "pipelines" | "build" | "notes";
+type ToolId = "pipelines" | "build" | "notes" | "workspace";
 
 const TOOLS: { id: ToolId; label: string }[] = [
   { id: "pipelines", label: "Pipelines" },
   { id: "build", label: "Build" },
   { id: "notes", label: "Notes" },
+  { id: "workspace", label: "Workspace" },
 ];
 
 function isToolId(value: string | null): value is ToolId {
@@ -98,7 +100,7 @@ export default function ToolsPage() {
           <div
             key={activeTool}
             className={`min-h-0 min-w-0 flex-1 bg-white text-left [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
-              user && activeTool === "pipelines"
+              user && (activeTool === "pipelines" || activeTool === "workspace")
                 ? "overflow-hidden"
                 : "overflow-y-auto"
             }`}
@@ -112,6 +114,7 @@ export default function ToolsPage() {
                 {activeTool === "pipelines" && <PipelinesPanel />}
                 {activeTool === "build" && <BuildPanel />}
                 {activeTool === "notes" && <NotesPanel />}
+                {activeTool === "workspace" && <WorkspacePanel />}
               </>
             )}
           </div>

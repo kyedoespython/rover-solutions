@@ -10,6 +10,8 @@ __pycache__/
 *.md
 !README.md
 !Future.md
+# Canonical database schema documentation (tables, SQL, RLS, triggers).
+!Supabase Schema/schema.md
 # VPS deployment runbook (infrastructure + secrets guidance — never commit)
 VPS_SETUP.md
 

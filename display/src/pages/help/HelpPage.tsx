@@ -47,6 +47,19 @@ const TOOLS: ToolSection[] = [
       "Press Save note to store updates, or Delete to remove a note from the list.",
     ],
   },
+  {
+    id: "workspace",
+    name: "Workspace",
+    summary:
+      "Build coding projects with a VS Code-style folder tree and full code editor.",
+    points: [
+      "Start a new project with a blank, Python, or web starter template, or load an existing project from the sidebar.",
+      "Edit a project's name and description, or delete projects you no longer need.",
+      "Use the Explorer to create folders and files, rename them inline, and delete them; folders nest like VS Code.",
+      "Click any file to open its full contents on the right, edit with line numbers, and Save or press Ctrl+S.",
+      "Folders and files are stored compactly and fetched on demand to keep Supabase storage usage low.",
+    ],
+  },
 ];
 
 const EXTRAS: ToolSection[] = [
@@ -99,6 +112,7 @@ const STEPS = [
   "Record a voice note in Pipelines to generate a Whisper summary.",
   "Save the summary as a markdown pipeline file, then manage it from the bottom navigation.",
   "Create Build markdown instructions and use Notes for private long-form writing.",
+  "Open Workspace to start a coding project, organize folders and files, and edit code.",
 ];
 
 function JumpLink({ id, label }: { id: string; label: string }) {

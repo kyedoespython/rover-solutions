@@ -5,7 +5,7 @@
 // can see exactly what signing in unlocks.
 import { Link } from "react-router-dom";
 
-export type LockedTool = "pipelines" | "build" | "notes";
+export type LockedTool = "pipelines" | "build" | "notes" | "workspace";
 
 type LockedCopy = {
   title: string;
@@ -43,6 +43,16 @@ const COPY: Record<LockedTool, LockedCopy> = {
       "A private notebook tied to your account",
       "Every note listed and editable in place",
       "Nothing is stored on this device",
+    ],
+  },
+  workspace: {
+    title: "Workspace is locked",
+    description:
+      "Open a VS Code-style workspace with coding projects, a folder and file tree, and a full code editor.",
+    perks: [
+      "Create, load, edit, and delete coding projects",
+      "Organize folders and files in a nested project tree",
+      "View and save full file contents on the right",
     ],
   },
 };
@@ -137,6 +147,43 @@ function GhostMainColumn({ tool }: { tool: LockedTool }) {
               className="h-12 w-28 rounded-xl border border-black/10 bg-black/[0.03]"
             />
           ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (tool === "workspace") {
+    return (
+      <div className="flex min-h-0 flex-col gap-3 rounded-2xl border border-black/10 bg-black/[0.02] p-5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <div className="h-2.5 w-2.5 rounded-sm bg-black/25" />
+            <div className="h-2.5 w-28 rounded-full bg-black/25" />
+          </div>
+          <div className="h-7 w-14 rounded-lg bg-black/15" />
+        </div>
+        <div className="h-2 w-44 max-w-full rounded-full bg-black/15" />
+        <div className="mt-1 flex flex-1 flex-col gap-2.5">
+          {[
+            "w-2/3",
+            "w-5/6",
+            "w-1/2",
+            "w-3/4",
+            "w-3/5",
+            "w-4/5",
+            "w-2/5",
+          ].map((width, index) => (
+            <div
+              key={index}
+              className={`h-2.5 rounded-full bg-black/15 ${width} ${
+                index === 2 || index > 3 ? "ml-4" : ""
+              }`}
+            />
+          ))}
+        </div>
+        <div className="mt-auto flex gap-2">
+          <div className="h-8 w-24 rounded-lg bg-black/20" />
+          <div className="h-8 w-20 rounded-lg bg-black/10" />
         </div>
       </div>
     );

@@ -37,6 +37,7 @@ from .src.routes import (
     settings_bp,
     signup_bp,
     voice_bp,
+    workspace_bp,
     world_bp,
 )
 from .src.services.user_services import get_user_by_id
@@ -96,6 +97,7 @@ _API_BLUEPRINTS = (
     voice_bp,
     build_bp,
     pipeline_bp,
+    workspace_bp,
     assistant_bp,
     world_bp,
 )

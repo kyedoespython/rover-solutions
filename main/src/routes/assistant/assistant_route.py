@@ -15,6 +15,7 @@ from main.src.services import voice_ai
 # used by the routing prompt. Paths are validated against this map.
 DESTINATIONS = {
     "/tools?tool=pipelines": "Pipelines workspace for voice recordings, Whisper summaries, and markdown pipeline files",
+    "/tools?tool=workspace": "Workspace tool for VS Code-style coding projects with folders, files, and a code editor",
     "/tools?tool=build": "Build workspace for reusable markdown instructions and AI build actions",
     "/tools?tool=notes": "Notes workspace for private long-form notes",
     "/world": "World dashboard showing AI action activity and statistics",
@@ -37,6 +38,7 @@ ROUTE_SYSTEM_PROMPT = (
 )
 
 _FALLBACK_RULES = (
+    ("/tools?tool=workspace", ("workspace", "project", "code", "folder", "file", "editor")),
     ("/tools?tool=notes", ("note", "journal", "writing", "write down")),
     ("/tools?tool=build", ("build", "instruction", "template", "prompt")),
     (

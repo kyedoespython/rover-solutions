@@ -100,6 +100,11 @@ The platform foundation — accounts, authentication, contact, notes, settings, 
     <td>✅ Live</td>
   </tr>
   <tr>
+    <td><strong>Workspace</strong></td>
+    <td>VS Code-style coding projects at <code>/tools?tool=workspace</code>: create, load, edit, and delete projects; organize nested folders and files; edit full file contents with line numbers and save with Ctrl+S. Backed by the <code>workspace_projects</code> and <code>workspace_files</code> tables with on-demand file loading to keep Supabase storage low.</td>
+    <td>✅ Live</td>
+  </tr>
+  <tr>
     <td><strong>Accounts and access</strong></td>
     <td>Email and password accounts, email verification codes, password and email changes, session management, and logout.</td>
     <td>✅ Live</td>
@@ -126,7 +131,7 @@ The platform foundation — accounts, authentication, contact, notes, settings, 
   </tr>
   <tr>
     <td><strong>Supabase Postgres + PostgREST</strong></td>
-    <td>Accounts, authentication records, contact enquiries, notes and note timestamps, Build files, World actions, login/signup tracking, and <code>Festre Voice</code> rows.</td>
+    <td>Accounts, authentication records, contact enquiries, notes and note timestamps, Build files, Workspace projects and file trees, World actions, login/signup tracking, and <code>Festre Voice</code> rows.</td>
     <td>✅ Live</td>
   </tr>
   <tr>

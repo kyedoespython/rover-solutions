@@ -29,6 +29,9 @@ build_bp = Blueprint("build", __name__)
 # Pipeline route for voice -> Whisper summary -> markdown CRUD
 pipeline_bp = Blueprint("pipeline", __name__)
 
+# Workspace route for VS Code-style coding projects (folders + files)
+workspace_bp = Blueprint("workspace", __name__)
+
 # Voice Assistant route for voice -> topic/page routing
 assistant_bp = Blueprint("assistant", __name__)
 
@@ -51,6 +54,7 @@ from .voice import voice_route  # noqa: E402,F401
 from .notes import notes_route  # noqa: E402,F401
 from .build import build_route  # noqa: E402,F401
 from .pipeline import pipeline_route  # noqa: E402,F401
+from .workspace import workspace_route  # noqa: E402,F401
 from .assistant import assistant_route  # noqa: E402,F401
 from .world import world_route  # noqa: E402,F401
 from .frontend import frontend_route  # noqa: E402,F401
