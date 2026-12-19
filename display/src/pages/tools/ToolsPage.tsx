@@ -4,10 +4,12 @@
 import { useSearchParams } from "react-router-dom";
 
 import logo from "../../assets/icons/festre_logo_black_white.svg";
+import { LockedFeature } from "../../components/auth/LockedFeature";
 import { BuildPanel } from "../../components/build/BuildPanel";
 import { HomeNavigation } from "../../components/navigation/HomeNavigation";
 import { NotesPanel } from "../../components/notes/NotesPanel";
 import { PipelinesPanel } from "../../components/pipeline/PipelinesPanel";
+import { useAuth } from "../../contexts/auth";
 
 type ToolId = "pipelines" | "build" | "notes";
 
@@ -21,6 +23,23 @@ function isToolId(value: string | null): value is ToolId {
   return TOOLS.some((tool) => tool.id === value);
 }
 
+// Neutral placeholder while the session check resolves, so a signed-in visitor
+// never sees the lock screen flash before their tools load.
+function WorkspaceLoading() {
+  return (
+    <div
+      role="status"
+      className="flex h-full min-h-[440px] flex-col items-center justify-center gap-3"
+    >
+      <span
+        className="h-8 w-8 animate-spin rounded-full border-2 border-black/15 border-t-black"
+        aria-hidden="true"
+      />
+      <span className="text-xs text-black/40">Loading workspace…</span>
+    </div>
+  );
+}
+
 // Tools workspace: one tool at a time inside a page that fits the viewport.
 export default function ToolsPage() {
   // The active tool can be deep-linked, e.g. /tools?tool=notes from the voice
@@ -30,6 +49,10 @@ export default function ToolsPage() {
   const activeTool: ToolId = isToolId(requestedTool)
     ? requestedTool
     : "pipelines";
+
+  // Every tool writes to the signed-in account, so guests get a locked preview
+  // of the active tool instead of an empty panel.
+  const { user, loading } = useAuth();
 
   function selectTool(id: ToolId) {
     setSearchParams({ tool: id }, { replace: true });
@@ -69,17 +92,28 @@ export default function ToolsPage() {
             </nav>
           </aside>
 
-          {/* Active tool fills the rest of the page. The panel scrolls inside
-              this area, keeping the page itself fixed and clean. */}
+          {/* Active tool fills the rest of the page. Guests see a locked preview
+              of the selected tool; signed-in visitors get the real panel, which
+              scrolls inside this area so the page itself stays fixed. */}
           <div
             key={activeTool}
             className={`min-h-0 min-w-0 flex-1 bg-white text-left [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
-              activeTool === "pipelines" ? "overflow-hidden" : "overflow-y-auto"
+              user && activeTool === "pipelines"
+                ? "overflow-hidden"
+                : "overflow-y-auto"
             }`}
           >
-            {activeTool === "pipelines" && <PipelinesPanel />}
-            {activeTool === "build" && <BuildPanel />}
-            {activeTool === "notes" && <NotesPanel />}
+            {loading ? (
+              <WorkspaceLoading />
+            ) : !user ? (
+              <LockedFeature tool={activeTool} />
+            ) : (
+              <>
+                {activeTool === "pipelines" && <PipelinesPanel />}
+                {activeTool === "build" && <BuildPanel />}
+                {activeTool === "notes" && <NotesPanel />}
+              </>
+            )}
           </div>
         </div>
       </main>

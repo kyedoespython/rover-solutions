@@ -191,3 +191,61 @@ html.light .flash-error {
 .audio-range:disabled::-moz-range-thumb {
   opacity: 0.4;
 }
+
+/* --- Locked feature screen ------------------------------------------------
+   Guests see a frosted card over a wireframe of the active tool. The grid and
+   the pulse are drawn with the theme tokens, so they invert with the UI. */
+.lock-grid {
+  background-image:
+    linear-gradient(to right, var(--color-black) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--color-black) 1px, transparent 1px);
+  background-size: 34px 34px;
+  opacity: 0.05;
+  /* Fade the grid out toward the edges so it reads as texture, not a table. */
+  -webkit-mask-image: radial-gradient(
+    circle at center,
+    black 12%,
+    transparent 72%
+  );
+  mask-image: radial-gradient(circle at center, black 12%, transparent 72%);
+}
+
+/* Ring that quietly pulses out from behind the padlock. */
+@keyframes lock-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.5;
+  }
+  70%,
+  100% {
+    transform: scale(1.55);
+    opacity: 0;
+  }
+}
+
+.lock-pulse {
+  animation: lock-pulse 2.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+/* Barely-there float so the card feels alive without being distracting. */
+@keyframes lock-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.lock-card {
+  animation: lock-float 9s ease-in-out infinite;
+}
+
+/* Respect visitors who ask for less movement. */
+@media (prefers-reduced-motion: reduce) {
+  .lock-pulse,
+  .lock-card {
+    animation: none;
+  }
+}
