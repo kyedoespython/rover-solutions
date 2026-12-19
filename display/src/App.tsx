@@ -4,6 +4,7 @@
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { ErrorBoundary } from "./components/feedback/ErrorBoundary";
 import { RequireAuth } from "./components/auth/RequireAuth";
+import { VoiceAssistantRobot } from "./components/navigation/VoiceAssistantRobot";
 import { AuthProvider } from "./contexts/AuthProvider";
 import { FlashProvider } from "./contexts/FlashProvider";
 import { ThemeProvider } from "./contexts/ThemeProvider";
@@ -46,6 +47,8 @@ function App() {
                   {/* Unknown URLs render the 404 page instead of a blank screen. */}
                   <Route path="*" element={<NotFoundPage />} />
                 </Routes>
+                {/* Floating voice assistant shown on every page. */}
+                <VoiceAssistantRobot />
               </VoiceAssistantProvider>
             </FlashProvider>
           </AuthProvider>

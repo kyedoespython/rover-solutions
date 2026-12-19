@@ -63,8 +63,8 @@ and reuse as a pipeline file.
 ### Recording
 
 - Click the microphone button to start recording and click it again to stop.
-- While recording, the button grows and turns blue, a timer shows the elapsed
-  length, and a blue line fills across a white track so you can see progress.
+- While recording, a large pulsing button and an animated waveform show that
+  audio is being captured, and a timer shows the elapsed length.
 - Audio is captured in the browser. Only the **latest** recording is kept in the
   browser's IndexedDB under one fixed key; recording again overwrites the
   previous audio. Audio is never written to the database by Pipelines.
@@ -408,26 +408,26 @@ World is the live dashboard for AI actions started by Festre.
 
 ## Voice Assistant
 
-**Where:** Settings → Voice Assistant, then the blue microphone icon in the top
-navigation.
+**Where:** Settings → Voice Assistant, then the floating robot icon in the
+bottom-right corner of every page.
 
-- Enable **Voice Assistant** in Settings to show a blue microphone icon centered
-  in the top navigation on every page. The preference is stored in the browser
-  per signed-in account.
-- Click the icon to start recording a spoken command and click it again to
-  stop.
-- The recording is sent to `POST /api/assistant/route`. Whisper transcribes the
-  command, an AI model derives a short topic and summary, and Festre opens the
-  most appropriate page. Destinations include `/tools?tool=pipelines`,
-  `/tools?tool=build`, `/tools?tool=notes`, and `/tools?tool=workspace`, plus
-  other Festre pages.
-- Stopping a recording automatically switches the feature back off in Settings
-  and removes the microphone icon from the top navigation.
+- Enable **Voice Assistant** in Settings to show a robot icon that floats in the
+  bottom-right corner of every page and follows you as you navigate. The
+  preference is stored in the browser per signed-in account.
+- Click the robot to expand a small assistant panel; click the close button to
+  collapse it back to the icon.
+- Click the microphone (accepting the permission prompt) to start recording a
+  spoken command, and click it again to stop.
+- The recording is sent to `POST /api/assistant/route`. The panel first shows
+  the Whisper transcript, then the assistant's short reply, then navigates to
+  the matching page. Destinations are restricted to a server-side allowlist
+  including `/tools?tool=pipelines`, `/tools?tool=build`, `/tools?tool=notes`,
+  and `/tools?tool=workspace`, plus other Festre pages. No external actions run.
 - The route is signed-in only and limited to 10 requests per minute.
 
 | Endpoint | Method | Notes |
 |---|---|---|
-| `/api/assistant/route` | POST | Signed in · 10/min · Whisper command + topic/page route |
+| `/api/assistant/route` | POST | Signed in · 10/min · Whisper transcript + response + allowed page route |
 
 ---
 

@@ -290,9 +290,9 @@ fixed.
 The **Pipelines** workspace combines voice capture, Whisper summaries, and
 markdown pipeline files into one section.
 
-- **Recording UI:** a single microphone button starts and stops recording when
-  clicked. A timer shows the length and a blue line on a white track fills as
-  the recording grows.
+- **Recording UI:** a large microphone button starts and stops recording when
+  clicked, with a pulsing ring and an animated waveform shown while recording.
+  A timer shows the elapsed length.
 - **Latest-only browser cache:** the newest recording is stored in IndexedDB
   under a single fixed key; recording again overwrites the previous audio. No
   audio is uploaded or stored in the database.
@@ -494,20 +494,26 @@ The **Voice Assistant** is an app-wide feature enabled from **Settings →
 Voice Assistant**. The preference is stored in the browser per signed-in
 account.
 
-- **Top-nav icon:** when enabled, a blue microphone icon appears centered in the
-  top navigation on every page.
-- **Record a command:** click the icon to start recording and click it again to
-  stop. The recording is sent to `POST /api/assistant/route`.
-- **Topic routing:** Whisper transcribes the command, the AI model derives a
-  short topic and summary, and the assistant opens the most appropriate Festre
-  page (including `/tools?tool=pipelines`, `/tools?tool=build`,
-  `/tools?tool=notes`, and `/tools?tool=workspace`).
-- **Auto-disable:** stopping a recording switches the feature back off in
-  Settings and removes the icon from the top nav completely.
+- **Floating robot:** when enabled, a robot icon floats in the bottom-right
+  corner of every page and follows you as you navigate. Click it to expand a
+  small assistant panel, or click the close button to collapse it back to the
+  icon.
+- **Record a command:** inside the panel, click the microphone (accepting the
+  permission prompt) to start recording, and click it again to stop. The
+  recording is sent to `POST /api/assistant/route`.
+- **Transcript and response:** the panel shows what Whisper heard, then the
+  assistant's short reply before it carries out the action.
+- **Action routing:** Whisper transcribes the command and the AI model chooses
+  the single most appropriate Festre page from a fixed server-side allowlist
+  (including `/tools?tool=pipelines`, `/tools?tool=build`,
+  `/tools?tool=notes`, and `/tools?tool=workspace`), then the assistant
+  navigates there. Only in-app pages are reachable; no external actions run.
+- **Security:** routing is restricted to the allowlist of Festre pages
+  server-side, and the endpoint is signed-in and rate-limited.
 
 | Endpoint | Method | Notes |
 |---|---|---|
-| `/api/assistant/route` | POST | Signed in - 10/min - Whisper command + topic/page route |
+| `/api/assistant/route` | POST | Signed in · 10/min · Whisper transcript + response + allowed page route |
 
 ## Accounts and access
 

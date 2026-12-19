@@ -27,12 +27,13 @@ DESTINATIONS = {
 }
 
 ROUTE_SYSTEM_PROMPT = (
-    "You are the Festre voice assistant router. Given a voice transcript, "
-    "determine: (1) the main topic as a short 2-6 word label, (2) a concise "
-    "one-sentence topic summary, and (3) the single most appropriate page to "
-    "open for the user. Choose the path only from the allowed list. Return "
-    "only JSON in the form "
-    '{"topic": "...", "summary": "...", "path": "..."} with no code fences.\n'
+    "You are the Festre voice assistant. Given a voice transcript, respond "
+    "with three things: (1) \"topic\" — a short 2-6 word label for the "
+    "request, (2) \"response\" — a concise, friendly one-sentence reply that "
+    "confirms what you will do, and (3) \"path\" — the single most "
+    "appropriate page to open for the user, chosen ONLY from the allowed "
+    "list below. Return ONLY valid JSON with no code fences in the form "
+    '{"topic": "...", "response": "...", "path": "..."}.\n'
     "Allowed pages:\n"
     + "\n".join(f"- {path}: {desc}" for path, desc in DESTINATIONS.items())
 )
@@ -95,17 +96,26 @@ def _parse_route_response(raw: str, transcript: str) -> dict:
             or voice_ai.fallback_topic(transcript)
         )[: voice_ai.TOPIC_MAX_LENGTH]
         summary = str(data.get("summary") or "").strip()
+        response = str(data.get("response") or "").strip()
         path = _normalize_path(str(data.get("path") or ""))
         if not path:
             path = _fallback_path(f"{topic} {summary} {transcript}")
         if not summary:
             summary = f"Open the page related to: {topic}."
-        return {"topic": topic, "summary": summary, "path": path}
+        if not response:
+            response = f"I'll open {topic} for you."
+        return {
+            "topic": topic,
+            "summary": summary,
+            "response": response,
+            "path": path,
+        }
 
     topic = voice_ai.fallback_topic(transcript)
     return {
         "topic": topic,
         "summary": f"Open the page related to: {topic}.",
+        "response": f"I'll open {topic} for you.",
         "path": _fallback_path(transcript),
     }
 
@@ -188,5 +198,6 @@ def route_voice_command():
         transcript=transcript,
         topic=decision["topic"],
         summary=decision["summary"],
+        response=decision["response"],
         path=decision["path"],
     )

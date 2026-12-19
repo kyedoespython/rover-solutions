@@ -15,6 +15,7 @@ import {
   type ApiResponse,
 } from "../../lib/api";
 import { AudioPlayback } from "../voice/AudioPlayback";
+import { RecordingWaveform } from "../voice/RecordingWaveform";
 import {
   audioUploadFilename,
   createMediaRecorder,
@@ -758,33 +759,28 @@ export function PipelinesPanel() {
     : latestDuration > 0
       ? latestDuration
       : recordingSeconds;
-  const progressSeconds = displaySeconds;
-  const progressPercent = Math.min(
-    100,
-    (progressSeconds / PROGRESS_MAX_SECONDS) * 100,
-  );
 
   return (
     <div className="flex h-full min-h-[420px] min-w-0 flex-col text-center">
       <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <div className="flex w-full flex-col items-center gap-7 px-4 py-6 sm:px-8 sm:py-8 lg:px-12">
           <header className="w-full text-center">
-            <h2 className="text-lg font-semibold tracking-[-0.01em] text-black">
+            <h2 className="text-2xl font-semibold tracking-[-0.01em] text-black sm:text-3xl">
               Festre Pipeline
             </h2>
-            <p className="mx-auto mt-1.5 max-w-2xl text-sm leading-relaxed text-black/50">
+            <p className="mx-auto mt-2 max-w-2xl text-base leading-relaxed text-black/50">
               Record your voice, generate a Whisper summary, and save it as a
               markdown pipeline file.
             </p>
           </header>
 
-          {/* Centered microphone control, timer, and blue progress line. */}
+          {/* Centered microphone control with an animated recording indicator. */}
           <section
-            className="flex w-full flex-col items-center gap-4"
+            className="flex w-full flex-col items-center gap-5"
             aria-label="Voice recording"
           >
-            <div className="flex w-full flex-col items-center gap-3">
-              <div className="flex flex-wrap items-center justify-center gap-4">
+            <div className="flex w-full flex-col items-center gap-4">
+              <div className="flex flex-wrap items-center justify-center gap-5">
                 <button
                   type="button"
                   onClick={toggleRecording}
@@ -800,29 +796,43 @@ export function PipelinesPanel() {
                         : "Start recording"
                       : "Sign in to record audio."
                   }
-                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white transition-all hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 disabled:cursor-not-allowed disabled:opacity-40 ${
-                    isRecording ? "ring-4 ring-blue-600/20" : ""
+                  className={`relative flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white transition-all hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 disabled:cursor-not-allowed disabled:opacity-40 ${
+                    isRecording ? "ring-8 ring-blue-600/20" : ""
                   }`}
                 >
-                  <svg
-                    className="h-5 w-5"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <rect x="9" y="2" width="6" height="12" rx="3" />
-                    <path d="M5 10a7 7 0 0 0 14 0" />
-                    <path d="M12 17v4" />
-                    <path d="M8 21h8" />
-                  </svg>
+                  {isRecording && (
+                    <span className="absolute inset-0 animate-ping rounded-full bg-blue-600/40" />
+                  )}
+                  {isRecording ? (
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                      className="relative h-8 w-8"
+                      aria-hidden="true"
+                    >
+                      <rect x="7" y="7" width="10" height="10" rx="1.5" />
+                    </svg>
+                  ) : (
+                    <svg
+                      className="relative h-8 w-8"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <rect x="9" y="2" width="6" height="12" rx="3" />
+                      <path d="M5 10a7 7 0 0 0 14 0" />
+                      <path d="M12 17v4" />
+                      <path d="M8 21h8" />
+                    </svg>
+                  )}
                 </button>
 
                 <span
-                  className={`w-12 text-center text-base font-semibold tabular-nums ${
+                  className={`w-20 text-center text-3xl font-semibold tabular-nums ${
                     isRecording ? "text-blue-600" : "text-black"
                   }`}
                   aria-live="off"
@@ -831,7 +841,7 @@ export function PipelinesPanel() {
                 </span>
 
                 <span
-                  className={`text-center text-sm ${
+                  className={`text-center text-base ${
                     isRecording ? "font-medium text-blue-600" : "text-black/45"
                   }`}
                 >
@@ -849,22 +859,18 @@ export function PipelinesPanel() {
                 </span>
               </div>
 
-              <div
-                className="h-2 w-full overflow-hidden rounded-full bg-black/[0.08]"
-                role="progressbar"
-                aria-label="Recording length"
-                aria-valuemin={0}
-                aria-valuemax={PROGRESS_MAX_SECONDS}
-                aria-valuenow={Math.min(
-                  PROGRESS_MAX_SECONDS,
-                  Math.round(progressSeconds),
-                )}
-              >
+              {isRecording ? (
+                <RecordingWaveform />
+              ) : (
                 <div
-                  className="h-full rounded-full bg-blue-600 transition-[width] duration-500 ease-out"
-                  style={{ width: `${progressPercent}%` }}
+                  className="h-2 w-40 rounded-full bg-black/[0.06]"
+                  role="progressbar"
+                  aria-label="Recording length"
+                  aria-valuemin={0}
+                  aria-valuemax={PROGRESS_MAX_SECONDS}
+                  aria-valuenow={0}
                 />
-              </div>
+              )}
             </div>
 
             <p className="mx-auto max-w-2xl text-center text-xs leading-relaxed text-black/40">
@@ -941,7 +947,7 @@ export function PipelinesPanel() {
           {summary !== null && (
             <section className="w-full rounded-2xl bg-black/[0.025] p-5 text-center sm:p-7">
               <div className="flex flex-col items-center gap-1">
-                <h3 className="text-base font-semibold text-black">
+                <h3 className="text-lg font-semibold text-black">
                   Fetched Whisper summary
                 </h3>
                 <span className="text-xs text-black/40">
@@ -1050,7 +1056,7 @@ export function PipelinesPanel() {
             aria-label="Saved pipelines"
           >
             <div className="flex flex-col items-center gap-1">
-              <h3 className="text-base font-semibold text-black">
+              <h3 className="text-lg font-semibold text-black">
                 Saved pipelines
               </h3>
               <span className="text-xs text-black/40">
