@@ -88,6 +88,16 @@ The topic and summary are shown in the Pipelines panel, and the topic is
 prefilled as the title of a new pipeline markdown file. Summarization is
 limited to 10 requests per minute per account.
 
+```mermaid
+flowchart LR
+    Record["Record a voice note"] --> Stop["Stop: audio finalized to WAV 16 kHz"]
+    Stop --> Whisper["Groq Whisper transcription"]
+    Whisper --> Topic["Derive topic"]
+    Whisper --> Model["PIPELINES_MODEL markdown summary"]
+    Topic --> Prefill["Topic prefilled as title"]
+    Model --> Save["Save as pipeline_files markdown"]
+```
+
 ### Saved pipelines
 
 - Saved pipeline files live in the Supabase `pipeline_files` table, scoped to
@@ -184,6 +194,15 @@ transcripts longer than 20,000 characters are truncated.
    `action_status`, `action_started_at`, `action_completed_at`,
    `action_duration_ms`, and any error message.
 
+```mermaid
+flowchart LR
+    Create["Create Build markdown"] --> Merge["Merge transcript via placeholder"]
+    Merge --> Run["POST /api/build/run (Groq BUILD_MODEL)"]
+    Run --> Output["AI output"]
+    Run --> World["world_actions record"]
+    World --> Dashboard["World dashboard"]
+```
+
 | Endpoint | Method | Notes |
 |---|---|---|
 | `/api/build` | GET | Signed in · lists the account's Build files |
@@ -251,6 +270,16 @@ account.
   200,000 characters per file) and are limited to 40 generated files.
 - Audio is sent straight to Groq and is never stored in Supabase by this
   feature. The recording stays only in the browser cache.
+
+```mermaid
+flowchart LR
+    Record["Record + cache audio (IndexedDB)"] --> Upload["POST /api/workspace/projects/from-voice"]
+    Upload --> Whisper["Whisper transcribe"]
+    Whisper --> Groq["Groq chat layout (WORKSPACE_MODEL)"]
+    Groq --> Validate["Validate paths, content, limits"]
+    Validate --> Save["Save project + nested tree"]
+    Save --> Open["Open in editor"]
+```
 
 ### Projects
 
@@ -425,6 +454,15 @@ Festre uses email and password accounts stored in Supabase.
   same network can be recognized without retaining the address.
 - Sessions are server-side through Redis in production, and every mutating
   request requires a valid CSRF token.
+
+```mermaid
+flowchart LR
+    Signup["Sign up (email + password)"] --> Hash["Store Werkzeug password hash"]
+    Hash --> Code["Email one-time code (Resend / SMTP)"]
+    Code --> Verify["Verify code (10 min expiry)"]
+    Verify --> Login["Log in (rate-limited)"]
+    Login --> Session["Server-side session (Redis) + CSRF"]
+```
 
 | Endpoint | Method | Notes |
 |---|---|---|

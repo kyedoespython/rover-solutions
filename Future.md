@@ -79,6 +79,15 @@ extension when FFmpeg is unavailable), and the path is recorded in
   this file proposed them; the feature uses `Festre Voice` directly.
 - The `Festre Voice` table grants are applied, so saved recordings persist.
 
+```mermaid
+flowchart LR
+    Upload["POST /api/voice/upload"] --> FFmpeg["FFmpeg compression (mono 16 kHz MP3)"]
+    FFmpeg --> Bucket["Private Festre Audio Files bucket"]
+    Bucket --> Signed["Short-lived signed URL"]
+    Bucket --> Whisper["Groq Whisper transcription"]
+    Signed --> Play["Playback in browser"]
+```
+
 ---
 
 ## Schema alignment (schema.md vs the live database)

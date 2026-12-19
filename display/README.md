@@ -25,6 +25,14 @@ src/
     └── signup/      # /signup
 ```
 
+```mermaid
+flowchart LR
+    Pages["pages/ (routes)"] --> Components["components/ (UI)"]
+    Components --> Contexts["contexts/ (auth, flash)"]
+    Components --> Api["lib/api.ts"]
+    Api -->|"fetch /api"| Flask["Flask backend /api"]
+```
+
 ## Development
 
 ```bash

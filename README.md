@@ -212,41 +212,46 @@ Each row links to its full documentation in the matching section below. For a de
 
 ## Architecture
 
-```text
-Browser (React + Vite + Tailwind)
-        │
-        │  JSON over /api/*  ·  CSRF token
-        ▼
-Flask application (Gunicorn in production)
-        ├── Supabase PostgREST ──▶ Postgres (accounts, authentication, contact, notes, build_files, pipeline_files, workspace_projects, workspace_files, world_actions, Festre Voice)
-        ├── Supabase Storage ────▶ private Festre Audio Files bucket (signed URLs)
-        ├── Redis ───────────────▶ server-side sessions + rate limits
-        ├── Resend / SMTP ───────▶ verification-code email
-        ├── Groq API ────────────▶ Whisper transcription + Build AI actions
+```mermaid
+flowchart TD
+    Browser["Browser (React + Vite + Tailwind)"] -->|"JSON over /api · CSRF token"| Flask["Flask application (Gunicorn in production)"]
+    Flask --> PostgREST["Supabase PostgREST"]
+    PostgREST --> Postgres["Postgres (accounts, notes, build_files, pipeline_files, workspace, world_actions, Festre Voice)"]
+    Flask --> Storage["Supabase Storage (private Festre Audio Files bucket)"]
+    Flask --> Redis["Redis (server-side sessions + rate limits)"]
+    Flask --> Email["Resend / SMTP (verification-code email)"]
+    Flask --> Groq["Groq API (Whisper transcription + Build AI actions)"]
 ```
 
 Voice flow on the same backend:
 
-```text
-Microphone recording ──▶ FFmpeg compression ──▶ private Supabase bucket ──▶ signed URL playback
-                                                     │
-                                                     └──▶ Groq Whisper ──▶ transcript in the browser
+```mermaid
+flowchart LR
+    Mic["Microphone recording"] --> FFmpeg["FFmpeg compression"]
+    FFmpeg --> Bucket["Private Supabase bucket"]
+    Bucket --> Signed["Signed URL playback"]
+    Bucket --> Whisper["Groq Whisper"]
+    Whisper --> Transcript["Transcript in the browser"]
 ```
 
 Build action flow:
 
-```text
-Transcript + Build markdown ──▶ Groq chat (Build action) ──▶ output + timing
-                                                    │
-                                                    └──▶ world_actions ──▶ World dashboard
+```mermaid
+flowchart LR
+    Input["Transcript + Build markdown"] --> Run["Groq chat (Build action)"]
+    Run --> Output["Output + timing"]
+    Run --> World["world_actions"]
+    World --> Dashboard["World dashboard"]
 ```
 
 Workspace flow:
 
-```text
-Project list / tree metadata ──▶ sidebar explorer ──▶ click file ──▶ GET /api/workspace/files/<file_id>
-                                                                                  │
-                                                                                  └──▶ editor ──▶ Ctrl+S ──▶ PATCH content
+```mermaid
+flowchart LR
+    List["Project list / tree metadata"] --> Explorer["Sidebar explorer"]
+    Explorer -->|"click file"| Fetch["GET /api/workspace/files/:id"]
+    Fetch --> Editor["Editor"]
+    Editor -->|"Ctrl+S"| Patch["PATCH content"]
 ```
 
 ## Pages
@@ -303,6 +308,16 @@ markdown pipeline files into one section.
 - **CRUD:** create, read, update, and delete pipeline markdown files through the
   bottom navigation inside the Pipelines panel. Only the title, description,
   and markdown are stored in the database.
+
+```mermaid
+flowchart LR
+    Record["Record voice"] --> Cache["IndexedDB (latest-only)"]
+    Cache --> Stop["Stop: finalize WAV 16 kHz"]
+    Stop --> Whisper["Groq Whisper (whisper-large-v3-turbo)"]
+    Whisper --> Model["PIPELINES_MODEL summary"]
+    Model --> Prefill["Topic + markdown prefilled"]
+    Prefill --> Save["Save to pipeline_files"]
+```
 
 | Endpoint | Method | Notes |
 |---|---|---|
@@ -408,6 +423,16 @@ windows or success toasts.
   the Groq chat model (`WORKSPACE_MODEL`, falling back to pipeline model
   settings), validates paths/content/limits, and saves the project so it opens
   immediately in the editor.
+
+```mermaid
+flowchart LR
+    Record["Record + cache latest audio"] --> Upload["POST /api/workspace/projects/from-voice"]
+    Upload --> Whisper["Whisper transcribe (whisper-large-v3-turbo)"]
+    Whisper --> Groq["Groq layout (WORKSPACE_MODEL)"]
+    Groq --> Save["Insert workspace_projects + workspace_files"]
+    Save --> Open["Project opens in the editor"]
+```
+
 - **Explorer tree:** create files and folders at the project root or inside a
   selected folder, rename inline, expand/collapse nested folders, and delete
   items with confirmation. Folder deletes cascade to their children. Names
@@ -495,6 +520,14 @@ state, and logout, while Settings (`/settings`) lets users switch the theme,
 toggle the Voice Assistant, change their password, and request/confirm an email
 change with another one-time code. Sessions are server-side (Redis in
 production) and every mutating request carries a CSRF token.
+
+```mermaid
+flowchart LR
+    Signup["Sign up (email + password)"] --> Code["Send one-time code (Resend / SMTP)"]
+    Code --> Verify["Verify code"]
+    Verify --> Login["Log in"]
+    Login --> Session["Server-side session (Redis) + CSRF token"]
+```
 
 | Endpoint | Method | Notes |
 |---|---|---|

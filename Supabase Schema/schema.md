@@ -28,6 +28,14 @@ reads or writes these tables directly.
   keep usage small: 50 projects per user, 500 nodes per project, and 200,000
   characters per file.
 
+```mermaid
+flowchart LR
+    Browser["Browser (never reads the DB)"] -->|"JSON /api"| Flask["Flask backend"]
+    Flask -->|"service_role key"| PostgREST["Supabase PostgREST"]
+    PostgREST --> Postgres["PostgreSQL tables"]
+    Anon["anon + authenticated"] -.->|"RLS: deny all"| Postgres
+```
+
 ## Relationships
 
 ```mermaid
