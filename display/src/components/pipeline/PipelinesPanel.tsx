@@ -2,7 +2,7 @@
 // latest recording is cached locally), summarize it through Whisper into
 // markdown, and manage the saved markdown pipeline files. All create, read,
 // update and delete actions live in the bottom navigation inside this panel.
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
 import { useAuth } from "../../contexts/auth";
 import { useFlash } from "../../contexts/flash";
@@ -31,6 +31,15 @@ import {
   getCachedRecording,
   saveLatestRecording,
 } from "./recordingCache";
+import type { PipelineStage } from "./PipelineFlowDiagram";
+
+// Mermaid is heavy, so load the diagram component only when the Pipelines
+// panel renders.
+const PipelineFlowDiagram = lazy(() =>
+  import("./PipelineFlowDiagram").then((module) => ({
+    default: module.PipelineFlowDiagram,
+  })),
+);
 
 export type PipelineFile = {
   pipeline_id: string;
@@ -161,6 +170,8 @@ export function PipelinesPanel() {
   const [topic, setTopic] = useState<string | null>(null);
   const [transcript, setTranscript] = useState<string | null>(null);
   const [summary, setSummary] = useState<string | null>(null);
+  // True after a successful save so the live diagram shows a completed flow.
+  const [flowCompleted, setFlowCompleted] = useState(false);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const pcmCaptureRef = useRef<{
@@ -403,6 +414,7 @@ export function PipelinesPanel() {
     setTopic(null);
     setTranscript(null);
     setSummary(null);
+    setFlowCompleted(false);
     recordingStartedAtRef.current = nowMs();
     recordingSecondsRef.current = 0;
     setRecordingSeconds(0);
@@ -643,6 +655,7 @@ export function PipelinesPanel() {
     setDraftTitle("");
     setDraftDescription("");
     setDraftMarkdown(summary ?? "");
+    setFlowCompleted(false);
     scrollEditorOnModeChangeRef.current = true;
     setMode("edit");
   }
@@ -708,6 +721,7 @@ export function PipelinesPanel() {
         const savedId = result.pipeline?.pipeline_id ?? editingId;
         setEditingId(null);
         setMode("browse");
+        setFlowCompleted(true);
         await loadPipelines();
         if (savedId) {
           setSelectedId(savedId);
@@ -759,6 +773,21 @@ export function PipelinesPanel() {
     : latestDuration > 0
       ? latestDuration
       : recordingSeconds;
+
+  // Current step of the pipeline flow shown in the live Mermaid diagram.
+  const pipelineStage: PipelineStage = isRecording
+    ? "recording"
+    : finalizing
+      ? "finalizing"
+      : summarizing
+        ? "summarizing"
+        : submitting
+          ? "saving"
+          : flowCompleted
+            ? "saved"
+            : summary !== null
+              ? "ready"
+              : "idle";
 
   return (
     <div className="flex h-full min-h-[420px] min-w-0 flex-col text-center">
@@ -916,6 +945,32 @@ export function PipelinesPanel() {
                 />
               </div>
             )}
+          </section>
+
+          {/* Live Mermaid visualization of the pipeline actions. */}
+          <section
+            className="w-full rounded-2xl bg-black/[0.025] p-5 sm:p-7"
+            aria-label="Live pipeline flow"
+          >
+            <div className="flex flex-col items-center gap-1">
+              <h3 className="text-lg font-semibold text-black">
+                Live pipeline flow
+              </h3>
+              <span className="text-xs text-black/40">
+                Updates in real time as each action runs
+              </span>
+            </div>
+            <div className="mt-4">
+              <Suspense
+                fallback={
+                  <p className="py-4 text-center text-xs text-black/45">
+                    Loading flow diagram…
+                  </p>
+                }
+              >
+                <PipelineFlowDiagram stage={pipelineStage} />
+              </Suspense>
+            </div>
           </section>
 
           {summarizing && (

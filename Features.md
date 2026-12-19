@@ -98,6 +98,14 @@ flowchart LR
     Model --> Save["Save as pipeline_files markdown"]
 ```
 
+### Live pipeline flow
+
+The Pipelines panel renders a live Mermaid flowchart of the action steps
+(record, cache, finalize, Whisper transcription, Groq summary, prefill, and
+save). Each step is coloured as pending, active, or done, and the diagram
+updates in real time as the recording moves through the pipeline. Mermaid is
+loaded on demand so it does not affect the initial page load.
+
 ### Saved pipelines
 
 - Saved pipeline files live in the Supabase `pipeline_files` table, scoped to
