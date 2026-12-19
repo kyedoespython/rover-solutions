@@ -763,7 +763,7 @@ rover-solutions/
     </tr>
     <tr>
       <td><code>world_actions</code></td>
-      <td><code>action_id</code>, <code>user_id</code>, <code>action_name</code>, <code>action_build_id</code>, <code>action_status</code>, <code>action_started_at</code>, <code>action_completed_at</code>, <code>action_duration_ms</code>, <code>action_error</code>, <code>action_metadata</code></td>
+      <td><code>action_id</code>, <code>user_id</code>, <code>action_name</code>, <code>action_build_id</code>, <code>action_status</code>, <code>action_started_at</code>, <code>action_completed_at</code>, <code>action_duration_ms</code>, <code>action_error</code></td>
     </tr>
     <tr>
       <td><code>Festre Voice</code></td>

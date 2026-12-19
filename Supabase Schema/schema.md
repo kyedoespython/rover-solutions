@@ -429,7 +429,14 @@ create trigger workspace_files_touch_updated_at
 
 ---
 
-## Setup SQL (fresh database)
+## Setup SQL
+
+Run this entire block in the Supabase SQL Editor to create the complete,
+up-to-date schema in one step: tables and indexes, the `updated_at`
+trigger, row-level security, and the `service_role` grants the Flask
+backend needs. The script is idempotent, so it is safe to re-run. The
+triggers and policies documented in the sections above are included here,
+so this is the only block you need to run.
 
 ```sql
 create extension if not exists pgcrypto;
@@ -658,6 +665,125 @@ create index if not exists world_actions_running_idx
 
 create index if not exists world_actions_build_idx
   on public.world_actions (action_build_id);
-```
 
-Then run the trigger and Row Level Security SQL above.
+-- updated-at trigger ---------------------------------------------------------
+create or replace function public.touch_updated_at()
+returns trigger
+language plpgsql
+as $$
+begin
+  if tg_table_name = 'build_files' then
+    new.build_updated_at := now();
+  elsif tg_table_name = 'pipeline_files' then
+    new.pipeline_updated_at := now();
+  elsif tg_table_name = 'workspace_projects' then
+    new.project_updated_at := now();
+  elsif tg_table_name = 'workspace_files' then
+    new.file_updated_at := now();
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists build_files_touch_updated_at on public.build_files;
+create trigger build_files_touch_updated_at
+  before update on public.build_files
+  for each row execute function public.touch_updated_at();
+
+drop trigger if exists pipeline_files_touch_updated_at on public.pipeline_files;
+create trigger pipeline_files_touch_updated_at
+  before update on public.pipeline_files
+  for each row execute function public.touch_updated_at();
+
+drop trigger if exists workspace_projects_touch_updated_at on public.workspace_projects;
+create trigger workspace_projects_touch_updated_at
+  before update on public.workspace_projects
+  for each row execute function public.touch_updated_at();
+
+drop trigger if exists workspace_files_touch_updated_at on public.workspace_files;
+create trigger workspace_files_touch_updated_at
+  before update on public.workspace_files
+  for each row execute function public.touch_updated_at();
+
+-- row level security (deny anon/authenticated; Flask uses service_role) ------
+alter table public.accounts             enable row level security;
+alter table public.authentication       enable row level security;
+alter table public.logins               enable row level security;
+alter table public.signups              enable row level security;
+alter table public.ip                   enable row level security;
+alter table public.account_ip_addresses enable row level security;
+alter table public.contact              enable row level security;
+alter table public."Festre Voice"       enable row level security;
+alter table public.note_data            enable row level security;
+alter table public.notes                enable row level security;
+alter table public.build_files          enable row level security;
+alter table public.pipeline_files       enable row level security;
+alter table public.workspace_projects   enable row level security;
+alter table public.workspace_files      enable row level security;
+alter table public.world_actions        enable row level security;
+
+drop policy if exists "festre_server_only" on public.accounts;
+create policy "festre_server_only" on public.accounts
+  for all to anon, authenticated using (false) with check (false);
+drop policy if exists "festre_server_only" on public.authentication;
+create policy "festre_server_only" on public.authentication
+  for all to anon, authenticated using (false) with check (false);
+drop policy if exists "festre_server_only" on public.logins;
+create policy "festre_server_only" on public.logins
+  for all to anon, authenticated using (false) with check (false);
+drop policy if exists "festre_server_only" on public.signups;
+create policy "festre_server_only" on public.signups
+  for all to anon, authenticated using (false) with check (false);
+drop policy if exists "festre_server_only" on public.ip;
+create policy "festre_server_only" on public.ip
+  for all to anon, authenticated using (false) with check (false);
+drop policy if exists "festre_server_only" on public.account_ip_addresses;
+create policy "festre_server_only" on public.account_ip_addresses
+  for all to anon, authenticated using (false) with check (false);
+drop policy if exists "festre_server_only" on public.contact;
+create policy "festre_server_only" on public.contact
+  for all to anon, authenticated using (false) with check (false);
+drop policy if exists "festre_server_only" on public."Festre Voice";
+create policy "festre_server_only" on public."Festre Voice"
+  for all to anon, authenticated using (false) with check (false);
+drop policy if exists "festre_server_only" on public.note_data;
+create policy "festre_server_only" on public.note_data
+  for all to anon, authenticated using (false) with check (false);
+drop policy if exists "festre_server_only" on public.notes;
+create policy "festre_server_only" on public.notes
+  for all to anon, authenticated using (false) with check (false);
+drop policy if exists "festre_server_only" on public.build_files;
+create policy "festre_server_only" on public.build_files
+  for all to anon, authenticated using (false) with check (false);
+drop policy if exists "festre_server_only" on public.pipeline_files;
+create policy "festre_server_only" on public.pipeline_files
+  for all to anon, authenticated using (false) with check (false);
+drop policy if exists "festre_server_only" on public.workspace_projects;
+create policy "festre_server_only" on public.workspace_projects
+  for all to anon, authenticated using (false) with check (false);
+drop policy if exists "festre_server_only" on public.workspace_files;
+create policy "festre_server_only" on public.workspace_files
+  for all to anon, authenticated using (false) with check (false);
+drop policy if exists "festre_server_only" on public.world_actions;
+create policy "festre_server_only" on public.world_actions
+  for all to anon, authenticated using (false) with check (false);
+
+-- service_role grants (Flask uses SUPABASE_SECRET_KEY / service_role) ---------
+grant usage on schema public to service_role;
+
+grant select, insert, update, delete on public.accounts to service_role;
+grant select, insert, update, delete on public.authentication to service_role;
+grant select, insert, update, delete on public.logins to service_role;
+grant select, insert, update, delete on public.signups to service_role;
+grant select, insert, update, delete on public.ip to service_role;
+grant select, insert, update, delete on public.account_ip_addresses to service_role;
+grant select, insert, update, delete on public.contact to service_role;
+grant select, insert, update, delete on public."Festre Voice" to service_role;
+grant select, insert, update, delete on public.note_data to service_role;
+grant select, insert, update, delete on public.notes to service_role;
+grant select, insert, update, delete on public.build_files to service_role;
+grant select, insert, update, delete on public.pipeline_files to service_role;
+grant select, insert, update, delete on public.workspace_projects to service_role;
+grant select, insert, update, delete on public.workspace_files to service_role;
+grant select, insert, update, delete on public.world_actions to service_role;
+```
