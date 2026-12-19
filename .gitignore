@@ -17,7 +17,7 @@ __pycache__/
 VPS_SETUP.md
 
 # React
-display/node_modules/
+node_modules/
 display/dist/
 
 # Distribution / packaging

@@ -429,6 +429,94 @@ create trigger workspace_files_touch_updated_at
 
 ---
 
+## Dashboard-managed triggers
+
+The live database also contains two objects that were added directly in the
+Supabase SQL editor (not by the Setup SQL below) and are kept for
+compatibility. They are documented here so `schema.md` matches the live
+database exactly.
+
+### `record_account_signup` (trigger)
+
+A `security definer` trigger that guarantees a matching `signups` history row
+exists whenever a new `accounts` row is inserted — a database-level backstop to
+the signup tracking the backend also performs.
+
+```sql
+create or replace function public.record_account_signup()
+returns trigger
+language plpgsql
+security definer
+set search_path to public
+as $$
+begin
+  if not exists (
+    select 1 from public.signups where user_id = new.user_id
+  ) then
+    insert into public.signups (
+      user_id,
+      signed_up_at,
+      signup_attempts,
+      successful_signup
+    )
+    values (new.user_id, now(), 1, true);
+  end if;
+  return new;
+end;
+$$;
+
+create trigger record_account_signup
+  after insert on public.accounts
+  for each row execute function public.record_account_signup();
+```
+
+### `rls_auto_enable` (event trigger helper)
+
+An event-trigger function that automatically enables row-level security on
+newly created tables in the `public` schema. It is intended to be wired with a
+`ddl_command_end` event trigger.
+
+```sql
+create or replace function public.rls_auto_enable()
+returns event_trigger
+language plpgsql
+security definer
+set search_path to pg_catalog
+as $$
+declare
+  cmd record;
+  tbl name;
+begin
+  for cmd in
+    select *
+    from pg_event_trigger_ddl_commands()
+    where command_tag in ('CREATE TABLE', 'CREATE TABLE AS', 'SELECT INTO')
+      and object_type in ('table', 'partitioned table')
+  loop
+    if cmd.schema_name is not null
+       and cmd.schema_name in ('public')
+       and cmd.schema_name not in ('pg_catalog', 'information_schema')
+       and cmd.schema_name not like 'pg_toast%'
+       and cmd.schema_name not like 'pg_temp%'
+    then
+      begin
+        select c.relname into tbl from pg_catalog.pg_class c where c.oid = cmd.objid;
+        execute format('alter table if exists %I.%I enable row level security', cmd.schema_name, tbl);
+        raise log 'rls_auto_enable: enabled RLS on %', cmd.object_identity;
+      exception
+        when others then
+          raise log 'rls_auto_enable: failed to enable RLS on %', cmd.object_identity;
+      end;
+    else
+      raise log 'rls_auto_enable: skip % (either system schema or not in enforced list: %.)', cmd.object_identity, cmd.schema_name;
+    end if;
+  end loop;
+end;
+$$;
+```
+
+---
+
 ## Setup SQL
 
 Run this entire block in the Supabase SQL Editor to create the complete,
