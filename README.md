@@ -348,6 +348,29 @@ transcript exactly, otherwise the transcript is appended under a
 - **Tracking:** every run starts and finishes a World action with its duration
   and error status.
 
+### How it works
+
+1. **Create a Build file** — In the Build tool, create a markdown file with a name
+   and optional description. Include `{{transcription}}` anywhere in the markdown
+   to place the transcript exactly at that point; otherwise, the transcript is
+   appended under a `Transcription:` heading after the markdown content.
+
+2. **Connect to a transcription** — Open the Transcribe workspace, select a
+   recording, and connect a Build file. The transcript is fetched and merged with
+   the markdown instructions.
+
+3. **Run the AI action** — Click **Run** to send the transcript + Build markdown
+   to Groq's chat API. The `BUILD_MODEL` environment variable (default:
+   `openai/gpt-oss-120b`) determines which model runs, and the API key is taken
+   from `GROQ_API_KEY_AI`, falling back to `GROQ_API_KEY_OSS`, then
+   `GROQ_API_KEY`.
+
+4. **View results in World** — The action starts a record in the `world_actions`
+   Supabase table with `action_status`, `action_started_at`, and
+   `action_duration_ms` when complete. The World dashboard (`/world`) polls
+   recent actions every 3 seconds and shows started/finished/failed counts, average
+   completion time, and live running actions.
+
 | Endpoint | Method | Notes |
 |---|---|---|
 | `/api/build` | GET | Signed in · lists the account's Build files |
