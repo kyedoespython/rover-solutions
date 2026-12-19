@@ -9,7 +9,7 @@ import {
   type KeyboardEvent,
 } from "react";
 
-import { CheckIcon, ChevronRightIcon, CodeIcon, FileIcon, FolderIcon, FolderOpenIcon, PlusIcon } from "./WorkspaceIcons";
+import { CheckIcon, ChevronRightIcon, CodeIcon, FileIcon, FolderIcon, MicIcon, PlusIcon } from "./WorkspaceIcons";
 import {
   CONTENT_MAX_LENGTH,
   formatTimestamp,
@@ -31,7 +31,7 @@ type WorkspaceEditorProps = {
   onDraftChange: (value: string) => void;
   onSave: () => void;
   onNewProject: () => void;
-  onLoadProject: () => void;
+  onVoiceProject: () => void;
 };
 
 type CursorPosition = {
@@ -43,11 +43,11 @@ type CursorPosition = {
 function WelcomeState({
   projectsCount,
   onNewProject,
-  onLoadProject,
+  onVoiceProject,
 }: {
   projectsCount: number;
   onNewProject: () => void;
-  onLoadProject: () => void;
+  onVoiceProject: () => void;
 }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 py-12 text-center">
@@ -61,8 +61,9 @@ function WelcomeState({
         Your projects, folders, and files
       </h3>
       <p className="mt-2 max-w-[430px] text-sm leading-relaxed text-black/50">
-        Create a project to start coding, or load an existing one. Only the file
-        you open is fetched, so your workspace stays light and private.
+        Create a project to start coding, or pick a saved project from the
+        sidebar{projectsCount > 0 ? ` (${projectsCount})` : ""}. Only the file you
+        open is fetched, so your workspace stays light and private.
       </p>
 
       <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
@@ -76,11 +77,11 @@ function WelcomeState({
         </button>
         <button
           type="button"
-          onClick={onLoadProject}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-black/15 px-4 py-2.5 text-xs font-semibold text-black transition-colors hover:bg-black/[0.04]"
+          onClick={onVoiceProject}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-blue-600/25 bg-blue-600/[0.06] px-4 py-2.5 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-600/10"
         >
-          <FolderOpenIcon className="h-4 w-4" />
-          Load project{projectsCount > 0 ? ` (${projectsCount})` : ""}
+          <MicIcon className="h-4 w-4" />
+          Voice project
         </button>
       </div>
 
@@ -323,7 +324,7 @@ export function WorkspaceEditor({
   onDraftChange,
   onSave,
   onNewProject,
-  onLoadProject,
+  onVoiceProject,
 }: WorkspaceEditorProps) {
   const dirty = Boolean(openFile) && draftContent !== savedContent;
 
@@ -333,7 +334,7 @@ export function WorkspaceEditor({
         <WelcomeState
           projectsCount={projectsCount}
           onNewProject={onNewProject}
-          onLoadProject={onLoadProject}
+          onVoiceProject={onVoiceProject}
         />
       </section>
     );

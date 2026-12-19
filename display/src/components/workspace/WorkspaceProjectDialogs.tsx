@@ -1,19 +1,13 @@
-// Project management dialogs for the Workspace tool: start a new project,
-// edit a project's details, and load/delete existing projects.
+// Project creation dialog and inline edit form for the Workspace tool.
+// Routine project switching and editing happen inline in the sidebar, so only
+// creating a project needs a modal (and destructive actions keep a confirmation).
 import { useState, type SubmitEvent } from "react";
 
 import { useFlash } from "../../contexts/flash";
 import { patchForm, postForm } from "../../lib/api";
 import { WorkspaceDialog } from "./WorkspaceDialog";
+import { CheckIcon } from "./WorkspaceIcons";
 import {
-  CheckIcon,
-  FolderIcon,
-  PencilIcon,
-  PlusIcon,
-  TrashIcon,
-} from "./WorkspaceIcons";
-import {
-  formatTimestamp,
   PROJECT_DESCRIPTION_MAX_LENGTH,
   PROJECT_NAME_MAX_LENGTH,
   type ProjectSaveResponse,
@@ -48,15 +42,12 @@ const FIELD_CLASS =
   "mt-1.5 w-full rounded-xl border border-black/15 bg-white px-3 py-2.5 text-sm text-black outline-none transition-colors placeholder:text-black/30 focus:border-black/50";
 const LABEL_CLASS =
   "block text-[11px] font-semibold uppercase tracking-wide text-black/40";
-const ICON_BUTTON_BASE =
-  "flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-black/40 transition-colors hover:bg-black/[0.06]";
 
 type NewProjectDialogProps = {
   onClose: () => void;
   onCreated: (
     project: WorkspaceProject,
     files: WorkspaceFileMeta[],
-    message?: string,
   ) => void;
 };
 
@@ -85,7 +76,7 @@ export function NewProjectDialog({
       );
 
       if (result.ok && result.project) {
-        onCreated(result.project, result.files ?? [], result.message);
+        onCreated(result.project, result.files ?? []);
       } else {
         const errors = result.errors ?? [
           result.message ?? "Unable to create your project.",
@@ -196,18 +187,18 @@ export function NewProjectDialog({
   );
 }
 
-type EditProjectDialogProps = {
+type InlineProjectEditFormProps = {
   project: WorkspaceProject;
-  onClose: () => void;
-  onUpdated: (project: WorkspaceProject, message?: string) => void;
+  onCancel: () => void;
+  onUpdated: (project: WorkspaceProject) => void;
 };
 
-// Rename a project or update its description.
-export function EditProjectDialog({
+// Edit a project's name and description in place in the sidebar (no modal).
+export function InlineProjectEditForm({
   project,
-  onClose,
+  onCancel,
   onUpdated,
-}: EditProjectDialogProps) {
+}: InlineProjectEditFormProps) {
   const { pushFlash } = useFlash();
   const [name, setName] = useState(project.project_name);
   const [description, setDescription] = useState(
@@ -229,7 +220,7 @@ export function EditProjectDialog({
       );
 
       if (result.ok && result.project) {
-        onUpdated(result.project, result.message);
+        onUpdated(result.project);
       } else {
         const errors = result.errors ?? [
           result.message ?? "Unable to update the project.",
@@ -244,212 +235,69 @@ export function EditProjectDialog({
   }
 
   return (
-    <WorkspaceDialog
-      title="Edit project"
-      description="Update this project's name and description."
-      onClose={onClose}
-      busy={submitting}
-      maxWidthClass="max-w-[480px]"
+    <form
+      onSubmit={handleSubmit}
+      onKeyDown={(event) => {
+        // Escape cancels the inline edit from either field.
+        if (event.key === "Escape") {
+          event.preventDefault();
+          onCancel();
+        }
+      }}
+      className="mt-2 flex flex-col gap-2"
     >
-      <form onSubmit={handleSubmit}>
-        <div>
-          <label htmlFor="workspace-edit-name" className={LABEL_CLASS}>
-            Project name
-          </label>
-          <input
-            id="workspace-edit-name"
-            data-autofocus
-            className={FIELD_CLASS}
-            type="text"
-            name="name"
-            maxLength={PROJECT_NAME_MAX_LENGTH}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            required
-          />
-        </div>
+      <label className="sr-only" htmlFor={`workspace-edit-name-${project.project_id}`}>
+        Project name
+      </label>
+      <input
+        id={`workspace-edit-name-${project.project_id}`}
+        autoFocus
+        className="w-full rounded-lg border border-black/15 bg-white px-2.5 py-1.5 text-xs text-black outline-none transition-colors placeholder:text-black/30 focus:border-black/50"
+        type="text"
+        name="name"
+        placeholder="Project name"
+        maxLength={PROJECT_NAME_MAX_LENGTH}
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+        disabled={submitting}
+        required
+      />
 
-        <div className="mt-4">
-          <label htmlFor="workspace-edit-description" className={LABEL_CLASS}>
-            Description <span className="normal-case text-black/30">(optional)</span>
-          </label>
-          <textarea
-            id="workspace-edit-description"
-            className={`${FIELD_CLASS} resize-none`}
-            name="description"
-            rows={2}
-            placeholder="What are you building?"
-            maxLength={PROJECT_DESCRIPTION_MAX_LENGTH}
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-          />
-        </div>
+      <label
+        className="sr-only"
+        htmlFor={`workspace-edit-description-${project.project_id}`}
+      >
+        Project description
+      </label>
+      <textarea
+        id={`workspace-edit-description-${project.project_id}`}
+        className="w-full resize-none rounded-lg border border-black/15 bg-white px-2.5 py-1.5 text-xs text-black outline-none transition-colors placeholder:text-black/30 focus:border-black/50"
+        name="description"
+        rows={2}
+        placeholder="Description (optional)"
+        maxLength={PROJECT_DESCRIPTION_MAX_LENGTH}
+        value={description}
+        onChange={(event) => setDescription(event.target.value)}
+        disabled={submitting}
+      />
 
-        <div className="mt-6 flex flex-wrap justify-end gap-2 border-t border-black/10 pt-4">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={submitting}
-            className="rounded-lg border border-black/10 px-4 py-2 text-xs font-semibold text-black/70 transition-colors hover:bg-black/[0.05] hover:text-black disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={submitting || !name.trim()}
-            className="rounded-lg bg-black px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            {submitting ? "Saving…" : "Save changes"}
-          </button>
-        </div>
-      </form>
-    </WorkspaceDialog>
-  );
-}
-
-type LoadProjectsDialogProps = {
-  projects: WorkspaceProject[];
-  activeProjectId: string | null;
-  onClose: () => void;
-  onOpen: (project: WorkspaceProject) => void;
-  onEdit: (project: WorkspaceProject) => void;
-  onDelete: (project: WorkspaceProject) => void;
-  onNewProject: () => void;
-};
-
-// Project switcher: load an existing project, open its settings, delete it,
-// or jump straight into creating a new one.
-export function LoadProjectsDialog({
-  projects,
-  activeProjectId,
-  onClose,
-  onOpen,
-  onEdit,
-  onDelete,
-  onNewProject,
-}: LoadProjectsDialogProps) {
-  return (
-    <WorkspaceDialog
-      title="Load project"
-      description="Open a saved project, start a new one, or delete projects you no longer need."
-      onClose={onClose}
-      maxWidthClass="max-w-[580px]"
-    >
-      {projects.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-black/15 bg-black/[0.02] px-5 py-8 text-center">
-          <FolderIcon className="mx-auto h-7 w-7 text-black/30" />
-          <p className="mt-3 text-sm font-semibold text-black">
-            No projects yet
-          </p>
-          <p className="mx-auto mt-1 max-w-[300px] text-xs leading-relaxed text-black/45">
-            Start a project to organize folders and code files in your
-            workspace.
-          </p>
-          <button
-            type="button"
-            onClick={onNewProject}
-            className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-black px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-85"
-          >
-            <PlusIcon className="h-3.5 w-3.5" />
-            New project
-          </button>
-        </div>
-      ) : (
-        <>
-          <div className="max-h-[52vh] overflow-y-auto pr-1 [scrollbar-width:thin]">
-            <ul className="flex flex-col gap-1.5">
-              {projects.map((project) => {
-                const isActive = project.project_id === activeProjectId;
-                return (
-                  <li
-                    key={project.project_id}
-                    className={`rounded-xl border px-3 py-2.5 transition-colors ${
-                      isActive
-                        ? "border-black/15 bg-black/[0.04]"
-                        : "border-black/10 hover:bg-black/[0.03]"
-                    }`}
-                  >
-                    <div className="flex items-start gap-3">
-                      <button
-                        type="button"
-                        onClick={() => onOpen(project)}
-                        title={`Open ${project.project_name}`}
-                        className="min-w-0 flex-1 text-left"
-                      >
-                        <span className="flex items-center gap-2">
-                          <FolderIcon className="h-4 w-4 shrink-0 text-black/45" />
-                          <span className="truncate text-sm font-semibold text-black">
-                            {project.project_name}
-                          </span>
-                          {isActive && (
-                            <span className="shrink-0 rounded-full bg-black/[0.08] px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-black/55">
-                              Loaded
-                            </span>
-                          )}
-                        </span>
-                        {project.project_description && (
-                          <span className="mt-0.5 block truncate text-xs text-black/45">
-                            {project.project_description}
-                          </span>
-                        )}
-                        <span className="mt-1 block text-[10px] text-black/35">
-                          {project.project_updated_at
-                            ? `Updated ${formatTimestamp(project.project_updated_at)}`
-                            : "No activity yet"}
-                        </span>
-                      </button>
-
-                      <div className="flex shrink-0 items-center gap-1 pt-0.5">
-                        <button
-                          type="button"
-                          onClick={() => onOpen(project)}
-                          disabled={isActive}
-                          className="rounded-md border border-black/10 px-2.5 py-1 text-[11px] font-semibold text-black/70 transition-colors hover:bg-black/[0.06] hover:text-black disabled:cursor-default disabled:border-black/[0.06] disabled:text-black/30 disabled:hover:bg-transparent"
-                        >
-                          {isActive ? "Loaded" : "Load"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onEdit(project)}
-                          aria-label={`Edit ${project.project_name}`}
-                          title="Edit project"
-                          className={`${ICON_BUTTON_BASE} hover:text-black`}
-                        >
-                          <PencilIcon className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDelete(project)}
-                          aria-label={`Delete ${project.project_name}`}
-                          title="Delete project"
-                          className={`${ICON_BUTTON_BASE} hover:text-red-600`}
-                        >
-                          <TrashIcon className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-black/10 pt-4">
-            <span className="text-[11px] text-black/35">
-              {projects.length} project{projects.length === 1 ? "" : "s"} ·
-              Files load on demand
-            </span>
-            <button
-              type="button"
-              onClick={onNewProject}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-black px-3.5 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-85"
-            >
-              <PlusIcon className="h-3.5 w-3.5" />
-              New project
-            </button>
-          </div>
-        </>
-      )}
-    </WorkspaceDialog>
+      <div className="flex items-center justify-end gap-1.5">
+        <button
+          type="button"
+          onClick={onCancel}
+          disabled={submitting}
+          className="rounded-md border border-black/10 px-2.5 py-1 text-[11px] font-semibold text-black/65 transition-colors hover:bg-black/[0.05] hover:text-black disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          Cancel
+        </button>
+        <button
+          type="submit"
+          disabled={submitting || !name.trim()}
+          className="rounded-md bg-black px-2.5 py-1 text-[11px] font-semibold text-white transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-45"
+        >
+          {submitting ? "Saving…" : "Save"}
+        </button>
+      </div>
+    </form>
   );
 }

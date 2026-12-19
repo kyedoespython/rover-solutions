@@ -19,14 +19,19 @@ from flask_login import current_user
 from main.extensions import get_supabase_client, limiter
 from main.src.routes import workspace_bp
 from main.src.routes.common import require_login
+from main.src.services import voice_ai, workspace_ai
 
+# Supabase tables owned by the Workspace feature.
 PROJECTS_TABLE = "workspace_projects"
 FILES_TABLE = "workspace_files"
 
+# Input limits mirror the schema checks and UI input maxLength values.
 NAME_MAX_LENGTH = 120
 DESCRIPTION_MAX_LENGTH = 500
 CONTENT_MAX_LENGTH = 200_000
 LANGUAGE_MAX_LENGTH = 40
+
+# Storage caps keep each account within the free Supabase tiers.
 MAX_PROJECTS_PER_USER = 50
 MAX_FILES_PER_PROJECT = 500
 
@@ -164,6 +169,7 @@ STARTER_TEMPLATES = {
 # --- Helpers ---------------------------------------------------------------
 
 
+# Validate that an id from the URL is a well-formed UUID before querying.
 def _is_uuid(value) -> bool:
     try:
         uuid.UUID(str(value))
@@ -172,14 +178,17 @@ def _is_uuid(value) -> bool:
     return True
 
 
+# Postgres reports a duplicate sibling/project name as SQLSTATE 23505.
 def _is_unique_violation(exc) -> bool:
     return getattr(exc, "code", None) == "23505" or "23505" in str(exc)
 
 
+# Current UTC timestamp in ISO 8601 form for PostgREST timestamptz columns.
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+# Pick the editor language label from the file name/extension.
 def _language_for_name(name: str) -> str:
     lowered = (name or "").strip().lower()
     if lowered in {"dockerfile", "makefile"}:
@@ -190,6 +199,7 @@ def _language_for_name(name: str) -> str:
     return LANGUAGE_BY_EXTENSION.get(extension, "plaintext")
 
 
+# Validate a project/file/folder name and return (name, error).
 def _validate_name(raw, label: str):
     name = (raw or "").strip()
     if not name:
@@ -199,6 +209,7 @@ def _validate_name(raw, label: str):
             None,
             f"{label.capitalize()} names must be {NAME_MAX_LENGTH} characters or fewer.",
         )
+    # Names are single path segments; hierarchy lives in parent_id.
     if name in {".", ".."} or _INVALID_NAME_CHARS.search(name):
         return (
             None,
@@ -207,6 +218,7 @@ def _validate_name(raw, label: str):
     return name, None
 
 
+# Validate an optional project description and return (description, error).
 def _validate_description(raw):
     description = (raw or "").strip()
     if len(description) > DESCRIPTION_MAX_LENGTH:
@@ -217,6 +229,7 @@ def _validate_description(raw):
     return description or None, None
 
 
+# Shape a project row for API responses with an explicit allowlist.
 def _serialize_project(row: dict) -> dict:
     return {
         "project_id": row.get("project_id"),
@@ -227,6 +240,7 @@ def _serialize_project(row: dict) -> dict:
     }
 
 
+# Shape a file/folder row; content is included only for single-file opens.
 def _serialize_file(row: dict, *, include_content: bool = False) -> dict:
     payload = {
         "file_id": row.get("file_id"),
@@ -335,6 +349,203 @@ def _touch_project(client, project_id):
     except Exception as exc:
         # Ordering metadata only; the node change itself already succeeded.
         current_app.logger.error("Failed to touch workspace project: %s", exc)
+
+
+# Pick a project name that does not collide with the account's existing ones.
+def _unique_project_name(client, desired_name):
+    base = (desired_name or "").strip()[:NAME_MAX_LENGTH].strip()
+    base = base or "Voice project"
+    rows = (
+        client.table(PROJECTS_TABLE)
+        .select("project_name")
+        .eq("user_id", current_user.get_id())
+        .execute()
+        .data
+        or []
+    )
+    existing = {
+        str(row.get("project_name") or "").strip().lower() for row in rows
+    }
+    if base.lower() not in existing:
+        return base
+
+    index = 2
+    while True:
+        suffix = f" {index}"
+        candidate = (
+            f"{base[: NAME_MAX_LENGTH - len(suffix)].rstrip()}{suffix}"
+        )
+        if candidate.lower() not in existing:
+            return candidate
+        index += 1
+
+
+# Turn a flat AI layout ({path, content}) into workspace_files rows: folders
+# are created for intermediate path segments and files live on leaf rows.
+def _build_voice_project_rows(layout, project_id, now):
+    user_id = current_user.get_id()
+    rows = []
+    nodes_by_path = {}
+
+    for entry in layout.get("files", []):
+        if len(rows) >= MAX_FILES_PER_PROJECT:
+            break
+        if not isinstance(entry, dict):
+            continue
+        path = entry.get("path")
+        content = entry.get("content")
+        if not isinstance(path, str) or not isinstance(content, str):
+            continue
+        segments = path.split("/")
+        if not segments or len(segments) > workspace_ai.MAX_PATH_SEGMENTS:
+            continue
+
+        parent_id = None
+        parent_path = ""
+        conflict = False
+        for index, raw_segment in enumerate(segments):
+            segment, error = _validate_name(raw_segment, "file")
+            if error:
+                conflict = True
+                break
+            is_leaf = index == len(segments) - 1
+            node_path = (
+                f"{parent_path}/{segment}" if parent_path else segment
+            )
+            key = node_path.lower()
+            existing = nodes_by_path.get(key)
+
+            if is_leaf:
+                if existing is not None:
+                    conflict = True
+                    break
+                if len(rows) >= MAX_FILES_PER_PROJECT:
+                    conflict = True
+                    break
+                file_id = str(uuid.uuid4())
+                rows.append(
+                    {
+                        "file_id": file_id,
+                        "project_id": project_id,
+                        "user_id": user_id,
+                        "parent_id": parent_id,
+                        "file_name": segment,
+                        "file_kind": "file",
+                        "file_language": _language_for_name(segment),
+                        "file_content": content,
+                        "file_created_at": now,
+                        "file_updated_at": now,
+                    }
+                )
+                nodes_by_path[key] = (file_id, "file")
+                continue
+
+            if existing is not None:
+                existing_id, existing_kind = existing
+                if existing_kind != "folder":
+                    conflict = True
+                    break
+                parent_id = existing_id
+            else:
+                if len(rows) >= MAX_FILES_PER_PROJECT:
+                    conflict = True
+                    break
+                folder_id = str(uuid.uuid4())
+                rows.append(
+                    {
+                        "file_id": folder_id,
+                        "project_id": project_id,
+                        "user_id": user_id,
+                        "parent_id": parent_id,
+                        "file_name": segment,
+                        "file_kind": "folder",
+                        "file_language": None,
+                        "file_content": "",
+                        "file_created_at": now,
+                        "file_updated_at": now,
+                    }
+                )
+                nodes_by_path[key] = (folder_id, "folder")
+                parent_id = folder_id
+            parent_path = node_path
+
+        if conflict:
+            continue
+
+    return rows
+
+
+# Save an AI-generated layout as a new project and its tree, cleaning up the
+# project row if the tree insert fails.
+def _create_voice_project(client, layout):
+    raw_name, name_error = _validate_name(
+        layout.get("name"), "project"
+    )
+    if name_error:
+        raw_name = "Voice project"
+    description, _ = _validate_description(layout.get("description"))
+
+    project_id = str(uuid.uuid4())
+    now = _now_iso()
+    rows = _build_voice_project_rows(layout, project_id, now)
+    if not rows:
+        raise ValueError("The generated layout contained no valid files.")
+
+    project_row = None
+    last_error = None
+    for attempt in range(4):
+        desired_name = (
+            raw_name if attempt == 0 else f"{raw_name} {attempt + 1}"
+        )
+        try:
+            project_name = _unique_project_name(client, desired_name)
+            row = {
+                "project_id": project_id,
+                "user_id": current_user.get_id(),
+                "project_name": project_name,
+                "project_description": description,
+                "project_created_at": now,
+                "project_updated_at": now,
+            }
+            inserted = (
+                client.table(PROJECTS_TABLE).insert(row).execute().data
+                or [row]
+            )
+            project_row = inserted[0]
+            break
+        except Exception as exc:
+            last_error = exc
+            if _is_unique_violation(exc) and attempt < 3:
+                continue
+            current_app.logger.error(
+                "Failed to create voice workspace project: %s", exc
+            )
+            raise
+
+    if project_row is None:
+        raise last_error or RuntimeError("Unable to create the project.")
+
+    try:
+        inserted_files = (
+            client.table(FILES_TABLE).insert(rows).execute().data or rows
+        )
+    except Exception as exc:
+        try:
+            client.table(PROJECTS_TABLE).delete().eq(
+                "project_id", project_id
+            ).eq("user_id", current_user.get_id()).execute()
+        except Exception as cleanup_exc:
+            current_app.logger.error(
+                "Failed to clean up the voice project: %s", cleanup_exc
+            )
+        current_app.logger.error(
+            "Failed to save voice workspace files: %s", exc
+        )
+        raise
+
+    return _serialize_project(project_row), [
+        _serialize_file(row) for row in inserted_files
+    ]
 
 
 # Insert starter template nodes under `parent_id` and return their metadata.
@@ -504,6 +715,147 @@ def create_project():
         message="Project created.",
         project=_serialize_project(inserted),
         files=files,
+    )
+
+
+# Create a project from a spoken idea: Whisper transcribes the recording, the
+# Groq chat model lays out the stack and files, and the layout is saved as a
+# normal Workspace project with its folder/file tree.
+@workspace_bp.post("/workspace/projects/from-voice")
+@limiter.limit("10 per minute", methods=["POST"])
+def create_project_from_voice():
+    denied = require_login()
+    if denied:
+        return denied
+
+    client = get_supabase_client()
+    if client is None:
+        return (
+            jsonify(ok=False, errors=["Unable to create your project."]),
+            500,
+        )
+
+    # Check the project cap before calling the AI providers.
+    try:
+        count = (
+            client.table(PROJECTS_TABLE)
+            .select("project_id", count="exact")
+            .eq("user_id", current_user.get_id())
+            .limit(0)
+            .execute()
+        )
+        if (count.count or 0) >= MAX_PROJECTS_PER_USER:
+            return (
+                jsonify(
+                    ok=False,
+                    errors=["You have too many projects; delete some first."],
+                ),
+                400,
+            )
+    except Exception:
+        # The count is a safety cap; continue if PostgREST cannot report it.
+        pass
+
+    upload = request.files.get("audio")
+    if upload is None or not upload.filename:
+        return (
+            jsonify(ok=False, errors=["No audio file was provided."]),
+            400,
+        )
+
+    file_tuple, upload_error = voice_ai.prepare_audio_upload(upload)
+    if upload_error:
+        return jsonify(ok=False, errors=[upload_error]), 400
+
+    try:
+        transcript = voice_ai.transcribe(file_tuple)
+    except RuntimeError:
+        current_app.logger.error(
+            "No Groq key is set; cannot transcribe the voice project recording."
+        )
+        return (
+            jsonify(
+                ok=False,
+                errors=["Transcription is not configured."],
+            ),
+            500,
+        )
+    except Exception as exc:
+        current_app.logger.error(
+            "Whisper transcription failed for voice project: %s", exc
+        )
+        return (
+            jsonify(
+                ok=False,
+                errors=["Transcription failed. Please try again."],
+            ),
+            500,
+        )
+
+    if not transcript:
+        return (
+            jsonify(
+                ok=False,
+                errors=["Whisper could not find any speech in that recording."],
+            ),
+            422,
+        )
+
+    try:
+        layout = workspace_ai.generate_project_layout(
+            transcript, current_app.logger
+        )
+    except workspace_ai.StackGenerationConfigError:
+        current_app.logger.error(
+            "No Groq chat key is set; cannot generate a project layout."
+        )
+        return (
+            jsonify(
+                ok=False,
+                errors=["Project generation is not configured. Set a Groq API key."],
+            ),
+            500,
+        )
+    except workspace_ai.StackGenerationError as exc:
+        current_app.logger.error(
+            "Workspace project layout generation failed: %s", exc
+        )
+        return (
+            jsonify(
+                ok=False,
+                errors=[
+                    "Unable to create a project layout from that recording. Please try again."
+                ],
+            ),
+            502,
+        )
+
+    try:
+        project, files = _create_voice_project(client, layout)
+    except ValueError as exc:
+        current_app.logger.error("Voice project layout was empty: %s", exc)
+        return (
+            jsonify(
+                ok=False,
+                errors=[
+                    "Unable to create a project layout from that recording. Please try again."
+                ],
+            ),
+            502,
+        )
+    except Exception:
+        return (
+            jsonify(ok=False, errors=["Unable to create your project."]),
+            500,
+        )
+
+    return jsonify(
+        ok=True,
+        message="Project created from your recording.",
+        project=project,
+        files=files,
+        transcript=transcript,
+        stack=layout.get("stack", []),
     )
 
 
@@ -801,6 +1153,7 @@ def update_file(file_id):
     if client is None:
         return jsonify(ok=False, errors=["Unable to update the file."]), 500
 
+    # Load the row first so ownership is checked before any update is sent.
     try:
         existing = _find_owned_file(
             client, file_id, "file_id,project_id,parent_id,file_name,file_kind"

@@ -138,11 +138,6 @@ export function BuildPanel() {
         : await postForm("/api/build", values);
 
       if (result.ok) {
-        pushFlash(
-          result.message ??
-            (editingId ? "Build file updated." : "Build file created."),
-          "success",
-        );
         if (!editingId && result.build?.build_id) {
           setEditingId(result.build.build_id);
         }
@@ -167,7 +162,6 @@ export function BuildPanel() {
       const result = await deleteJson(`/api/build/${buildId}`);
 
       if (result?.ok) {
-        pushFlash(result.message ?? "Build file deleted.", "success");
         if (editingId === buildId) {
           resetForm();
         }

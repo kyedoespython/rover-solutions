@@ -65,6 +65,13 @@ export type FileSaveResponse = ApiResponse & {
   file?: WorkspaceFileMeta;
 };
 
+export type VoiceProjectResponse = ApiResponse & {
+  project?: WorkspaceProject;
+  files?: WorkspaceFileMeta[];
+  transcript?: string;
+  stack?: string[];
+};
+
 // Children of a parent (null = project root), folders first then files, each
 // group sorted case-insensitively like VS Code's explorer.
 export function childrenOf(

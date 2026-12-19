@@ -10,15 +10,16 @@ import { WorkspaceEditor } from "./WorkspaceEditor";
 import {
   FolderIcon,
   FolderOpenIcon,
+  MicIcon,
   PencilIcon,
   PlusIcon,
   TrashIcon,
 } from "./WorkspaceIcons";
 import {
-  EditProjectDialog,
-  LoadProjectsDialog,
+  InlineProjectEditForm,
   NewProjectDialog,
 } from "./WorkspaceProjectDialogs";
+import { VoiceProjectDialog } from "./VoiceProjectDialog";
 import { WorkspaceTree } from "./WorkspaceTree";
 import { ConfirmDialog } from "./WorkspaceDialog";
 import {
@@ -64,7 +65,9 @@ export function WorkspacePanel() {
   const [saving, setSaving] = useState(false);
 
   const [newProjectOpen, setNewProjectOpen] = useState(false);
-  const [loadProjectOpen, setLoadProjectOpen] = useState(false);
+  const [voiceProjectOpen, setVoiceProjectOpen] = useState(false);
+  // Inline project switcher inside the sidebar (replaces the old modal).
+  const [projectsOpen, setProjectsOpen] = useState(false);
   const [editingProject, setEditingProject] =
     useState<WorkspaceProject | null>(null);
   const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
@@ -198,7 +201,8 @@ export function WorkspacePanel() {
   async function fetchProject(project: WorkspaceProject) {
     const requestId = projectRequestRef.current + 1;
     projectRequestRef.current = requestId;
-    setLoadProjectOpen(false);
+    setProjectsOpen(false);
+    setEditingProject(null);
     // Close the open file immediately so nothing can be edited in the old
     // project while the new tree is on its way.
     clearEditor();
@@ -234,7 +238,7 @@ export function WorkspacePanel() {
 
   function requestLoadProject(project: WorkspaceProject) {
     if (activeProject?.project_id === project.project_id) {
-      setLoadProjectOpen(false);
+      setProjectsOpen(false);
       return;
     }
 
@@ -258,7 +262,7 @@ export function WorkspacePanel() {
 
   function requestNewProject() {
     const openDialog = () => {
-      setLoadProjectOpen(false);
+      setProjectsOpen(false);
       setNewProjectOpen(true);
     };
 
@@ -278,10 +282,31 @@ export function WorkspacePanel() {
     openDialog();
   }
 
+  function requestVoiceProject() {
+    const openDialog = () => {
+      setProjectsOpen(false);
+      setVoiceProjectOpen(true);
+    };
+
+    if (dirty) {
+      setConfirm({
+        title: "Discard unsaved changes?",
+        message: `You have unsaved edits in ${
+          openFile?.file_name ?? "the open file"
+        }. Creating a voice project will discard them.`,
+        confirmLabel: "Discard and continue",
+        danger: true,
+        onConfirm: openDialog,
+      });
+      return;
+    }
+
+    openDialog();
+  }
+
   function handleProjectCreated(
     project: WorkspaceProject,
     files: WorkspaceFileMeta[],
-    message?: string,
   ) {
     projectRequestRef.current += 1;
     setProjectLoading(false);
@@ -293,14 +318,12 @@ export function WorkspacePanel() {
     setActiveProject(project);
     setNodes(files);
     setNewProjectOpen(false);
-    setLoadProjectOpen(false);
-    pushFlash(message ?? "Project created.", "success");
+    setVoiceProjectOpen(false);
+    setProjectsOpen(false);
+    setEditingProject(null);
   }
 
-  function handleProjectUpdated(
-    updated: WorkspaceProject,
-    message?: string,
-  ) {
+  function handleProjectUpdated(updated: WorkspaceProject) {
     setProjects((previous) =>
       previous.map((project) =>
         project.project_id === updated.project_id ? updated : project,
@@ -312,7 +335,6 @@ export function WorkspacePanel() {
         : previous,
     );
     setEditingProject(null);
-    pushFlash(message ?? "Project updated.", "success");
   }
 
   function requestDeleteProject(project: WorkspaceProject) {
@@ -350,7 +372,6 @@ export function WorkspacePanel() {
             if (editingProject?.project_id === project.project_id) {
               setEditingProject(null);
             }
-            pushFlash(result.message ?? "Project deleted.", "success");
           } else {
             flashErrors(
               result?.errors,
@@ -416,11 +437,6 @@ export function WorkspacePanel() {
         const created = result.file;
         setNodes((previous) => [...previous, created]);
         bumpProjectActivity(activeProject.project_id);
-        pushFlash(
-          result.message ??
-            (kind === "folder" ? "Folder created." : "File created."),
-          "success",
-        );
         return true;
       }
       flashErrors(result.errors, `Unable to create the ${kind}.`);
@@ -460,13 +476,6 @@ export function WorkspacePanel() {
           ),
         );
         bumpProjectActivity(activeProject.project_id);
-        pushFlash(
-          result.message ??
-            (node.file_kind === "folder"
-              ? "Folder renamed."
-              : "File renamed."),
-          "success",
-        );
         return true;
       }
       flashErrors(result.errors, `Unable to rename the ${node.file_kind}.`);
@@ -507,7 +516,6 @@ export function WorkspacePanel() {
           ),
         );
         bumpProjectActivity(projectId);
-        pushFlash(result.message ?? "File saved.", "success");
       } else {
         flashErrors(result.errors, "Unable to save the file.");
       }
@@ -569,11 +577,6 @@ export function WorkspacePanel() {
             if (activeProject) {
               bumpProjectActivity(activeProject.project_id);
             }
-            pushFlash(
-              result.message ??
-                (isFolder ? "Folder deleted." : "File deleted."),
-              "success",
-            );
           } else {
             flashErrors(
               result?.errors,
@@ -611,6 +614,133 @@ export function WorkspacePanel() {
     }
   }
 
+  // Project list shared by the landing sidebar and the inline switcher panel.
+  function renderProjectsList() {
+    if (projectsLoading) {
+      return (
+        <p className="px-2 py-3 text-xs text-black/45">Loading projects…</p>
+      );
+    }
+
+    if (projects.length === 0) {
+      return (
+        <div className="rounded-xl border border-dashed border-black/15 bg-black/[0.02] px-4 py-6 text-center">
+          <FolderIcon className="mx-auto h-5 w-5 text-black/30" />
+          <p className="mt-2 text-xs font-semibold text-black">No projects yet</p>
+          <p className="mt-1 text-[11px] leading-relaxed text-black/45">
+            Start your first project to build a folder and file tree.
+          </p>
+          <button
+            type="button"
+            onClick={requestNewProject}
+            className="mt-3 inline-flex items-center gap-1 rounded-lg bg-black px-3 py-1.5 text-[11px] font-semibold text-white transition-opacity hover:opacity-85"
+          >
+            <PlusIcon className="h-3 w-3" />
+            New project
+          </button>
+        </div>
+      );
+    }
+
+    return (
+      <ul className="flex flex-col gap-1">
+        {projects.map((project) => {
+          const isActive = activeProject?.project_id === project.project_id;
+          // The active project's edit form lives in the sidebar header, so do
+          // not render a second copy inside the inline switcher.
+          const showEditForm =
+            editingProject?.project_id === project.project_id && !isActive;
+
+          if (showEditForm) {
+            return (
+              <li
+                key={project.project_id}
+                className="rounded-lg border border-black/10 bg-black/[0.02] px-2.5 py-2"
+              >
+                <p className="truncate text-sm font-semibold text-black">
+                  {project.project_name}
+                </p>
+                <InlineProjectEditForm
+                  key={editingProject?.project_id ?? project.project_id}
+                  project={project}
+                  onCancel={() => setEditingProject(null)}
+                  onUpdated={handleProjectUpdated}
+                />
+              </li>
+            );
+          }
+
+          return (
+            <li
+              key={project.project_id}
+              className="rounded-lg transition-colors hover:bg-black/[0.04]"
+            >
+              <div className="flex items-start gap-2 px-2.5 py-2">
+                <button
+                  type="button"
+                  onClick={() => requestLoadProject(project)}
+                  title={`Load ${project.project_name}`}
+                  className="min-w-0 flex-1 text-left"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <FolderIcon className="h-3.5 w-3.5 shrink-0 text-black/45" />
+                    <span className="truncate text-sm font-semibold text-black">
+                      {project.project_name}
+                    </span>
+                    {isActive && (
+                      <span className="shrink-0 rounded-full bg-black/[0.08] px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-black/55">
+                        Loaded
+                      </span>
+                    )}
+                  </span>
+                  {project.project_description && (
+                    <span className="mt-0.5 block truncate text-xs text-black/50">
+                      {project.project_description}
+                    </span>
+                  )}
+                  <span className="mt-1 block truncate text-[11px] text-black/35">
+                    {project.project_updated_at
+                      ? `Updated ${formatTimestamp(project.project_updated_at)}`
+                      : "Open project"}
+                  </span>
+                </button>
+                <div className="flex shrink-0 items-center gap-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      // Active project edits open in the sidebar header, so
+                      // collapse the switcher to avoid showing two forms.
+                      if (isActive) {
+                        setProjectsOpen(false);
+                      } else {
+                        setProjectsOpen(true);
+                      }
+                      setEditingProject(project);
+                    }}
+                    aria-label={`Edit ${project.project_name}`}
+                    title="Edit project"
+                    className="flex h-7 w-7 items-center justify-center rounded-md text-black/35 transition-colors hover:bg-black/[0.06] hover:text-black"
+                  >
+                    <PencilIcon className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => requestDeleteProject(project)}
+                    aria-label={`Delete ${project.project_name}`}
+                    title="Delete project"
+                    className="flex h-7 w-7 items-center justify-center rounded-md text-black/35 transition-colors hover:bg-red-500/10 hover:text-red-600"
+                  >
+                    <TrashIcon className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    );
+  }
+
   if (!user) {
     return (
       <div className="flex h-full min-h-[420px] items-center justify-center px-6 text-sm text-black/50">
@@ -642,6 +772,19 @@ export function WorkspacePanel() {
             </button>
           </div>
 
+          <div className="shrink-0 px-5 pb-3">
+            <button
+              type="button"
+              onClick={requestVoiceProject}
+              disabled={projectLoading}
+              title="Describe a project out loud and let Whisper + Groq lay it out"
+              className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-blue-600/25 bg-blue-600/[0.06] px-3 py-2 text-[11px] font-semibold text-blue-700 transition-colors hover:bg-blue-600/10 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <MicIcon className="h-3.5 w-3.5" />
+              Voice project
+            </button>
+          </div>
+
           {projectLoading ? (
             <div className="flex min-h-[180px] flex-1 flex-col items-center justify-center gap-2.5 border-t border-black/10 px-4 py-8 text-black/40">
               <span
@@ -653,58 +796,74 @@ export function WorkspacePanel() {
           ) : activeProject ? (
             <>
               <div className="shrink-0 border-t border-black/10 px-4 pb-3.5 pt-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-black/35">
-                      Current project
-                    </p>
-                    <h3
-                      className="mt-1 truncate text-sm font-semibold text-black"
-                      title={activeProject.project_name}
-                    >
-                      {activeProject.project_name}
-                    </h3>
-                    {activeProject.project_description && (
-                      <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-black/45">
-                        {activeProject.project_description}
+                {editingProject?.project_id === activeProject.project_id ? (
+                  <InlineProjectEditForm
+                    key={activeProject.project_id}
+                    project={activeProject}
+                    onCancel={() => setEditingProject(null)}
+                    onUpdated={handleProjectUpdated}
+                  />
+                ) : (
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-black/35">
+                        Current project
                       </p>
-                    )}
+                      <h3
+                        className="mt-1 truncate text-sm font-semibold text-black"
+                        title={activeProject.project_name}
+                      >
+                        {activeProject.project_name}
+                      </h3>
+                      {activeProject.project_description && (
+                        <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-black/45">
+                          {activeProject.project_description}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setEditingProject(activeProject)}
+                        aria-label={`Edit ${activeProject.project_name}`}
+                        title="Edit project"
+                        className="flex h-7 w-7 items-center justify-center rounded-md text-black/40 transition-colors hover:bg-black/[0.06] hover:text-black"
+                      >
+                        <PencilIcon className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => requestDeleteProject(activeProject)}
+                        aria-label={`Delete ${activeProject.project_name}`}
+                        title="Delete project"
+                        className="flex h-7 w-7 items-center justify-center rounded-md text-black/40 transition-colors hover:bg-red-500/10 hover:text-red-600"
+                      >
+                        <TrashIcon className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setEditingProject(activeProject)}
-                      aria-label={`Edit ${activeProject.project_name}`}
-                      title="Edit project"
-                      className="flex h-7 w-7 items-center justify-center rounded-md text-black/40 transition-colors hover:bg-black/[0.06] hover:text-black"
-                    >
-                      <PencilIcon className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => requestDeleteProject(activeProject)}
-                      aria-label={`Delete ${activeProject.project_name}`}
-                      title="Delete project"
-                      className="flex h-7 w-7 items-center justify-center rounded-md text-black/40 transition-colors hover:bg-red-500/10 hover:text-red-600"
-                    >
-                      <TrashIcon className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
+                )}
 
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setLoadProjectOpen(true)}
+                    onClick={() => setProjectsOpen((open) => !open)}
+                    aria-expanded={projectsOpen}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-black/10 bg-black/[0.03] px-2.5 py-1.5 text-[11px] font-semibold text-black/70 transition-colors hover:bg-black/[0.06] hover:text-black"
                   >
                     <FolderOpenIcon className="h-3.5 w-3.5" />
-                    Load project
+                    {projectsOpen ? "Hide projects" : "Load project"}
                   </button>
                   <span className="text-[10px] text-black/35">
                     {nodes.length} item{nodes.length === 1 ? "" : "s"}
                   </span>
                 </div>
+
+                {projectsOpen && (
+                  <div className="mt-3 max-h-48 overflow-y-auto rounded-lg border border-black/10 bg-black/[0.02] p-1.5 [scrollbar-width:thin]">
+                    {renderProjectsList()}
+                  </div>
+                )}
               </div>
 
               <WorkspaceTree
@@ -732,86 +891,7 @@ export function WorkspacePanel() {
               </div>
 
               <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4 [scrollbar-width:thin]">
-                {projectsLoading ? (
-                  <p className="px-2 py-3 text-xs text-black/45">
-                    Loading projects…
-                  </p>
-                ) : projects.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-black/15 bg-black/[0.02] px-4 py-6 text-center">
-                    <FolderIcon className="mx-auto h-5 w-5 text-black/30" />
-                    <p className="mt-2 text-xs font-semibold text-black">
-                      No projects yet
-                    </p>
-                    <p className="mt-1 text-[11px] leading-relaxed text-black/45">
-                      Start your first project to build a folder and file tree.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={requestNewProject}
-                      className="mt-3 inline-flex items-center gap-1 rounded-lg bg-black px-3 py-1.5 text-[11px] font-semibold text-white transition-opacity hover:opacity-85"
-                    >
-                      <PlusIcon className="h-3 w-3" />
-                      New project
-                    </button>
-                  </div>
-                ) : (
-                  <ul className="flex flex-col gap-1">
-                    {projects.map((project) => (
-                      <li
-                        key={project.project_id}
-                        className="rounded-lg transition-colors hover:bg-black/[0.04]"
-                      >
-                        <div className="flex items-start gap-2 px-2.5 py-2">
-                          <button
-                            type="button"
-                            onClick={() => requestLoadProject(project)}
-                            title={`Load ${project.project_name}`}
-                            className="min-w-0 flex-1 text-left"
-                          >
-                            <span className="flex items-center gap-1.5">
-                              <FolderIcon className="h-3.5 w-3.5 shrink-0 text-black/45" />
-                              <span className="truncate text-sm font-semibold text-black">
-                                {project.project_name}
-                              </span>
-                            </span>
-                            {project.project_description && (
-                              <span className="mt-0.5 block truncate text-xs text-black/50">
-                                {project.project_description}
-                              </span>
-                            )}
-                            <span className="mt-1 block truncate text-[11px] text-black/35">
-                              {project.project_updated_at
-                                ? `Updated ${formatTimestamp(
-                                    project.project_updated_at,
-                                  )}`
-                                : "Open project"}
-                            </span>
-                          </button>
-                          <div className="flex shrink-0 items-center gap-0.5">
-                            <button
-                              type="button"
-                              onClick={() => setEditingProject(project)}
-                              aria-label={`Edit ${project.project_name}`}
-                              title="Edit project"
-                              className="flex h-7 w-7 items-center justify-center rounded-md text-black/35 transition-colors hover:bg-black/[0.06] hover:text-black"
-                            >
-                              <PencilIcon className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => requestDeleteProject(project)}
-                              aria-label={`Delete ${project.project_name}`}
-                              title="Delete project"
-                              className="flex h-7 w-7 items-center justify-center rounded-md text-black/35 transition-colors hover:bg-red-500/10 hover:text-red-600"
-                            >
-                              <TrashIcon className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                {renderProjectsList()}
               </div>
 
               <div className="shrink-0 border-t border-black/10 px-5 py-3 text-[10px] leading-relaxed text-black/35">
@@ -837,7 +917,7 @@ export function WorkspacePanel() {
             void handleSaveFile();
           }}
           onNewProject={requestNewProject}
-          onLoadProject={() => setLoadProjectOpen(true)}
+          onVoiceProject={requestVoiceProject}
         />
       </div>
 
@@ -848,24 +928,10 @@ export function WorkspacePanel() {
         />
       )}
 
-      {loadProjectOpen && (
-        <LoadProjectsDialog
-          projects={projects}
-          activeProjectId={activeProject?.project_id ?? null}
-          onClose={() => setLoadProjectOpen(false)}
-          onOpen={requestLoadProject}
-          onEdit={(project) => setEditingProject(project)}
-          onDelete={requestDeleteProject}
-          onNewProject={requestNewProject}
-        />
-      )}
-
-      {editingProject && (
-        <EditProjectDialog
-          key={editingProject.project_id}
-          project={editingProject}
-          onClose={() => setEditingProject(null)}
-          onUpdated={handleProjectUpdated}
+      {voiceProjectOpen && (
+        <VoiceProjectDialog
+          onClose={() => setVoiceProjectOpen(false)}
+          onCreated={handleProjectCreated}
         />
       )}
 

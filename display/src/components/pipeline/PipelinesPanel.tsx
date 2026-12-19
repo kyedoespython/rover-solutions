@@ -618,7 +618,6 @@ export function PipelinesPanel() {
         setDraftDescription("");
         setDraftMarkdown(fetchedSummary);
         setMode("edit");
-        pushFlash("Summary generated from your recording.", "success");
       } else {
         const errors = result.errors ?? ["Unable to summarize that recording."];
         errors.forEach((error) => pushFlash(error, "error"));
@@ -705,10 +704,6 @@ export function PipelinesPanel() {
         : await postForm("/api/pipeline", values);
 
       if (result.ok) {
-        pushFlash(
-          result.message ?? (editingId ? "Pipeline updated." : "Pipeline saved."),
-          "success",
-        );
         const savedId = result.pipeline?.pipeline_id ?? editingId;
         setEditingId(null);
         setMode("browse");
@@ -739,7 +734,6 @@ export function PipelinesPanel() {
     try {
       const result = await deleteJson(`/api/pipeline/${selectedId}`);
       if (result?.ok) {
-        pushFlash(result.message ?? "Pipeline deleted.", "success");
         setSelectedId(null);
         if (mode !== "browse") {
           setMode("browse");

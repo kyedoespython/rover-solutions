@@ -147,10 +147,6 @@ export function NotesPanel() {
         : await postForm("/api/notes", values);
 
       if (result.ok) {
-        pushFlash(
-          result.message ?? (editingId ? "Note updated." : "Note added."),
-          "success",
-        );
         if (emptyContent) {
           setContent("");
         }
@@ -182,7 +178,6 @@ export function NotesPanel() {
       const result = await deleteJson(`/api/notes/${noteId}`);
 
       if (result?.ok) {
-        pushFlash(result.message ?? "Note deleted.", "success");
         if (editingId === noteId) {
           resetForm();
         }

@@ -24,13 +24,13 @@
 
 ## Overview
 
-Festre is a voice-first workspace for working with spoken data questions. Record a question in the browser with the microphone toggle, keep every recording in a private library, turn it into text with Whisper transcription, plug reusable Build markdown instructions into transcripts to run AI actions, and track those actions in World.
+Festre is a voice-first workspace for working with spoken ideas. Record a voice note in the browser, transcribe and summarize it with Whisper and an AI model, save the summary as a reusable markdown pipeline, run reusable Build instructions against transcripts, write private Notes, and build coding projects in Workspace — then track AI actions in World.
 
-The guiding principle is simple: **your audio and its transcript stay in one place, and private files are only ever exposed through short-lived signed links.**
+The guiding principle is simple: **your audio and your files stay private, and saved recordings are only ever exposed through short-lived signed links.**
 
-Festre is designed for analysts, founders, and teams who want to capture questions by voice without switching tools. It is a proprietary product built by **Rover Solutions**.
+Festre is designed for analysts, founders, and teams who want to capture and act on ideas without switching tools. It is a proprietary product built by **Rover Solutions**.
 
-The platform foundation — accounts, authentication, contact, notes, settings, and the React application shell — is implemented today, along with voice capture, private storage, signed playback, Whisper transcription, Build AI instructions, World action tracking, and in-workspace Notes. Home is a landing hero with a **Begin your journey** button that opens the Tools workspace page, where Festre Voice, Transcribe, Build, and Notes share one full-viewport white workspace.
+The platform foundation — accounts, authentication, contact, notes, settings, and the React application shell — is implemented today, along with Festre Pipeline, Build AI instructions, World action tracking, in-workspace Notes, the coding Workspace, and the optional Voice Assistant. The legacy voice API still provides private audio storage, signed playback, saved recordings, and Whisper transcription. Home is a landing hero with a **Begin your journey** button that opens the Tools workspace page, where Pipelines, Build, Notes, and Workspace share one full-viewport white workspace.
 
 ## Why Festre
 
@@ -38,20 +38,22 @@ The platform foundation — accounts, authentication, contact, notes, settings, 
   <tr>
     <td width="33%" valign="top">
       <h3>Voice-first</h3>
-      <p>Ask questions the way you naturally think. Tap the microphone toggle to record in the browser, then transcribe it with Whisper.</p>
+      <p>Ask questions the way you naturally think. Record in the browser, then transcribe and summarize with Whisper and AI.</p>
     </td>
     <td width="33%" valign="top">
       <h3>Private by default</h3>
-      <p>Recordings live in a private bucket and play back through short-lived signed links, never permanent public URLs.</p>
+      <p>Every project, note, Build file, and pipeline belongs only to your account; legacy recordings play back through short-lived signed links.</p>
     </td>
     <td width="33%" valign="top">
       <h3>One workspace</h3>
-      <p>Record, review, and transcribe every voice note without switching between tools.</p>
+      <p>Summarize voice notes, run Build actions, write notes, and code projects without switching between tools.</p>
     </td>
   </tr>
 </table>
 
 ## Features
+
+Each row links to its full documentation in the matching section below. For a deeper user guide and the future roadmap, see [`Features.md`](Features.md).
 
 <table>
   <tr>
@@ -60,62 +62,52 @@ The platform foundation — accounts, authentication, contact, notes, settings, 
     <th align="left">Status</th>
   </tr>
   <tr>
-    <td><strong>Voice capture</strong></td>
-    <td>Tap the microphone icon to start and stop recording; the icon grows and turns blue while recording. Recordings are compressed to mono 16 kHz MP3 with FFmpeg and saved to the private library. There is no audio file uploader in the UI.</td>
+    <td><strong><a href="#festre-pipeline">Festre Pipeline</a></strong></td>
+    <td>Record a voice note in the browser, transcribe and summarize it with Groq Whisper and a chat model, and save the summary as reusable markdown pipeline files. The legacy voice endpoints still provide private audio storage, signed playback URLs, saved recordings, and transcription.</td>
     <td>✅ Live</td>
   </tr>
   <tr>
-    <td><strong>Private audio storage</strong></td>
-    <td>Recordings live in a private Supabase bucket and play through short-lived signed URLs; the free allowance is 50 MB per account.</td>
+    <td><strong><a href="#build">Build</a></strong></td>
+    <td>Create, edit, and delete reusable markdown instruction files per account. Run a file against a transcript through Groq to produce an AI result, tracked in World.</td>
     <td>✅ Live</td>
   </tr>
   <tr>
-    <td><strong>Whisper transcription</strong></td>
-    <td>Transcribe a live recording or any saved recording with Groq's <code>whisper-large-v3-turbo</code>.</td>
-    <td>✅ Live</td>
-  </tr>
-  <tr>
-    <td><strong>Saved recording library</strong></td>
-    <td>List, play, rename, describe, and delete saved recordings, with storage usage shown in the voice panel.</td>
-    <td>✅ Live</td>
-  </tr>
-  <tr>
-    <td><strong>Transcribe workspace</strong></td>
-    <td>Sync the latest recording, pick any saved recording from a title list, transcribe it on demand, keep transcripts in the browser, connect a Build markdown file, and run a connected AI action.</td>
-    <td>✅ Live</td>
-  </tr>
-  <tr>
-    <td><strong>Build</strong></td>
-    <td>Create, edit, and delete reusable markdown instruction files per account. Connect a file to a transcription and run it through Groq to produce an AI result, tracked in World.</td>
-    <td>✅ Live</td>
-  </tr>
-  <tr>
-    <td><strong>World</strong></td>
-    <td>Signed-in dashboard at <code>/world</code> showing actions started, actions that reached their target/goal, failed actions, average completion time, live running actions, and recent history.</td>
-    <td>✅ Live</td>
-  </tr>
-  <tr>
-    <td><strong>Notes</strong></td>
+    <td><strong><a href="#notes">Notes</a></strong></td>
     <td>Create, edit, and delete private notes in the full-size workspace Notes editor (no separate page), backed by the Supabase <code>notes</code> and <code>note_data</code> tables.</td>
     <td>✅ Live</td>
   </tr>
   <tr>
-    <td><strong>Workspace</strong></td>
+    <td><strong><a href="#workspace">Workspace</a></strong></td>
     <td>VS Code-style coding projects at <code>/tools?tool=workspace</code>: create, load, edit, and delete projects; organize nested folders and files; edit full file contents with line numbers and save with Ctrl+S. Backed by the <code>workspace_projects</code> and <code>workspace_files</code> tables with on-demand file loading to keep Supabase storage low.</td>
     <td>✅ Live</td>
   </tr>
   <tr>
-    <td><strong>Accounts and access</strong></td>
+    <td><strong><a href="#world">World</a></strong></td>
+    <td>Signed-in dashboard at <code>/world</code> showing actions started, actions that reached their target/goal, failed actions, average completion time, live running actions, and recent history.</td>
+    <td>✅ Live</td>
+  </tr>
+  <tr>
+    <td><strong><a href="#voice-assistant">Voice Assistant</a></strong></td>
+    <td>Optional blue microphone in the top navigation that records a spoken command, transcribes it with Whisper, and opens the most relevant Festre page.</td>
+    <td>✅ Live</td>
+  </tr>
+  <tr>
+    <td><strong><a href="#accounts-and-access">Accounts and access</a></strong></td>
     <td>Email and password accounts, email verification codes, password and email changes, session management, and logout.</td>
     <td>✅ Live</td>
   </tr>
   <tr>
-    <td><strong>Contact</strong></td>
+    <td><strong><a href="#contact">Contact</a></strong></td>
     <td>A built-in contact form that stores enquiries for the team.</td>
     <td>✅ Live</td>
   </tr>
   <tr>
-    <td><strong>Responsive interface</strong></td>
+    <td><strong><a href="#help-and-guidance">Help and guidance</a></strong></td>
+    <td>A sectioned Help page (<code>/help</code>) covering the tools, World dashboard, account pages, and getting-started steps.</td>
+    <td>✅ Live</td>
+  </tr>
+  <tr>
+    <td><strong><a href="#responsive-interface">Responsive interface</a></strong></td>
     <td>A React single-page app that adapts across desktop and mobile widths. The Tools page fills the viewport without page scrolling and switches between one active tool at a time.</td>
     <td>✅ Live</td>
   </tr>
@@ -131,7 +123,7 @@ The platform foundation — accounts, authentication, contact, notes, settings, 
   </tr>
   <tr>
     <td><strong>Supabase Postgres + PostgREST</strong></td>
-    <td>Accounts, authentication records, contact enquiries, notes and note timestamps, Build files, Workspace projects and file trees, World actions, login/signup tracking, and <code>Festre Voice</code> rows.</td>
+    <td>Accounts, authentication records, contact enquiries, notes and note timestamps, Build files, Pipeline markdown files, Workspace projects and file trees, World actions, login/signup tracking, and <code>Festre Voice</code> rows.</td>
     <td>✅ Live</td>
   </tr>
   <tr>
@@ -151,7 +143,7 @@ The platform foundation — accounts, authentication, contact, notes, settings, 
   </tr>
   <tr>
     <td><strong>Groq API</strong></td>
-    <td>Speech-to-text transcription with <code>whisper-large-v3-turbo</code> and Build AI actions with <code>openai/gpt-oss-120b</code>.</td>
+    <td>Speech-to-text transcription with <code>whisper-large-v3-turbo</code>, plus chat models for Pipeline summaries, Build AI actions, and Voice Assistant routing (default <code>openai/gpt-oss-120b</code>).</td>
     <td>✅ Live</td>
   </tr>
   <tr>
@@ -209,9 +201,11 @@ The platform foundation — accounts, authentication, contact, notes, settings, 
   <br />
   <ul>
     <li>CSRF tokens on every mutating request.</li>
-    <li>Rate limiting on signup, login, contact, auth-code, voice, notes, Build, and World endpoints.</li>
+    <li>Rate limiting on signup, login, contact, auth-code, voice, notes, Build, Pipeline, Workspace, and World endpoints.</li>
+    <li>Per-account ownership checks on every project, file, note, Build, Pipeline, and World query.</li>
     <li>Hashed passwords and hashed IP storage.</li>
     <li>Short-lived, single-use email verification codes.</li>
+    <li>Workspace tree listings never return file content; code is sent only when a single file is opened.</li>
     <li>A single gitignored <code>.env</code> file for all local secrets.</li>
   </ul>
 </details>
@@ -224,7 +218,7 @@ Browser (React + Vite + Tailwind)
         │  JSON over /api/*  ·  CSRF token
         ▼
 Flask application (Gunicorn in production)
-        ├── Supabase PostgREST ──▶ Postgres (accounts, authentication, contact, notes, build_files, world_actions, Festre Voice)
+        ├── Supabase PostgREST ──▶ Postgres (accounts, authentication, contact, notes, build_files, pipeline_files, workspace_projects, workspace_files, world_actions, Festre Voice)
         ├── Supabase Storage ────▶ private Festre Audio Files bucket (signed URLs)
         ├── Redis ───────────────▶ server-side sessions + rate limits
         ├── Resend / SMTP ───────▶ verification-code email
@@ -247,6 +241,14 @@ Transcript + Build markdown ──▶ Groq chat (Build action) ──▶ output 
                                                     └──▶ world_actions ──▶ World dashboard
 ```
 
+Workspace flow:
+
+```text
+Project list / tree metadata ──▶ sidebar explorer ──▶ click file ──▶ GET /api/workspace/files/<file_id>
+                                                                                  │
+                                                                                  └──▶ editor ──▶ Ctrl+S ──▶ PATCH content
+```
+
 ## Pages
 
 <table>
@@ -255,7 +257,7 @@ Transcript + Build markdown ──▶ Groq chat (Build action) ──▶ output 
     <th align="left">Purpose</th>
   </tr>
   <tr><td><code>/</code></td><td>Landing page with the “The future of data analysis inside a single platform” heading and a <strong>Begin your journey</strong> button</td></tr>
-  <tr><td><code>/tools</code></td><td>Full-viewport Tools workspace switching between Pipelines, Build, and Notes (<code>/festre</code> is kept as an alias)</td></tr>
+  <tr><td><code>/tools</code></td><td>Full-viewport Tools workspace switching between Pipelines, Build, Notes, and Workspace (<code>/festre</code> is kept as an alias)</td></tr>
   <tr><td><code>/contact</code></td><td>Standalone contact page with the message form</td></tr>
   <tr><td><code>/help</code></td><td>Sectioned Help guide covering the tools, World dashboard, and account pages</td></tr>
   <tr><td><code>/login</code></td><td>Sign in to an existing account</td></tr>
@@ -273,9 +275,10 @@ the Festre sidebar pinned to the far left and the active tool filling the space
 to its right. The logo and **Festre** wordmark sit above the tool links, and
 there are no underlines or divider lines between the sidebar and the main UI.
 
-The sidebar switches between **Pipelines**, **Build**, and **Notes**, showing
-one active tool at a time. If a tool's content is taller than the viewport, it
-scrolls inside its own panel while the page layout stays fixed.
+The sidebar switches between **Pipelines**, **Build**, **Notes**, and
+**Workspace**, showing one active tool at a time. If a tool's content is taller
+than the viewport, it scrolls inside its own panel while the page layout stays
+fixed.
 
 ## Festre Pipeline
 
@@ -309,30 +312,11 @@ markdown pipeline files into one section.
 | `/api/pipeline/<id>` | PATCH | Signed in - 30/min - update a pipeline markdown file |
 | `/api/pipeline/<id>` | DELETE | Signed in - 30/min - delete a pipeline markdown file |
 
-The legacy `/api/voice/*` transcription routes remain available for older
+**Legacy voice API:** the `/api/voice/*` routes remain available for older
 clients; the voice and transcribe panels were removed from the Tools sidebar.
+They provide FFmpeg-compressed uploads to the private `Festre Audio Files`
+bucket, signed playback URLs, saved recording CRUD, and Whisper transcription.
 The `pipeline_files` table is defined in `Supabase Schema/schema.md`.
-
-## Voice Assistant
-
-The **Voice Assistant** is an app-wide feature enabled from **Settings →
-Voice Assistant**. The preference is stored in the browser per signed-in
-account.
-
-- **Top-nav icon:** when enabled, a blue microphone icon appears centered in the
-  top navigation on every page.
-- **Record a command:** click the icon to start recording and click it again to
-  stop. The recording is sent to `POST /api/assistant/route`.
-- **Topic routing:** Whisper transcribes the command, the AI model derives a
-  short topic and summary, and the assistant opens the most appropriate Festre
-  page (including `/tools?tool=pipelines`, `/tools?tool=build`, or
-  `/tools?tool=notes`).
-- **Auto-disable:** stopping a recording switches the feature back off in
-  Settings and removes the icon from the top nav completely.
-
-| Endpoint | Method | Notes |
-|---|---|---|
-| `/api/assistant/route` | POST | Signed in - 10/min - Whisper command + topic/page route |
 
 ## Build
 
@@ -360,12 +344,13 @@ transcript exactly, otherwise the transcript is appended under a
    to place the transcript exactly at that point; otherwise, the transcript is
    appended under a `Transcription:` heading after the markdown content.
 
-2. **Connect to a transcription** — Open the Transcribe workspace, select a
-   recording, and connect a Build file. The transcript is fetched and merged with
-   the markdown instructions.
+2. **Connect to a transcription** — Provide a transcript (from a legacy voice
+   recording or another client) together with the Build file id. The transcript
+   is merged with the markdown instructions.
 
-3. **Run the AI action** — Click **Run** to send the transcript + Build markdown
-   to Groq's chat API. The `BUILD_MODEL` environment variable (default:
+3. **Run the AI action** — Call `POST /api/build/run` (or click **Run** where the
+   Build action is wired in) to send the transcript + Build markdown to Groq's
+   chat API. The `BUILD_MODEL` environment variable (default:
    `openai/gpt-oss-120b`) determines which model runs, and the API key is taken
    from `GROQ_API_KEY_AI`, falling back to `GROQ_API_KEY_OSS`, then
    `GROQ_API_KEY`.
@@ -399,6 +384,67 @@ the rest of the right side. Notes can be up to 50,000 characters.
 | `/api/notes/<id>` | PATCH | Signed in · 30/min · update a note |
 | `/api/notes/<id>` | DELETE | Signed in · 30/min · delete a note |
 
+## Workspace
+
+The **Workspace** tool at `/tools?tool=workspace` is a VS Code-style coding
+environment for signed-in accounts. The left sidebar lists projects and the
+active project's nested folder/file Explorer, and the right side is a full code
+editor. Only one modal is used for creating a project, plus confirmation dialogs
+for destructive actions and discarding unsaved editor changes; project
+switching and project editing happen inline in the sidebar with no popup
+windows or success toasts.
+
+- **Projects:** create a project with a name, optional description, and a
+  starter template (**Blank**, **Python**, or **Web**), or click **Voice
+  project** to describe an idea out loud and have Whisper v3 Turbo + Groq
+  generate a stack layout with folders, files, and starter code. Load any saved
+  project from the inline sidebar project list, edit its name/description in
+  place, or delete it with confirmation. Caps: 50 projects per account,
+  120-character names, 500-character descriptions.
+- **Voice projects:** the recorder dialog caches only the latest recording in
+  browser IndexedDB (separate from the Pipeline cache), lets you replay it, and
+  sends it to `POST /api/workspace/projects/from-voice`. The backend transcribes
+  it with `whisper-large-v3-turbo`, generates a compact JSON stack layout with
+  the Groq chat model (`WORKSPACE_MODEL`, falling back to pipeline model
+  settings), validates paths/content/limits, and saves the project so it opens
+  immediately in the editor.
+- **Explorer tree:** create files and folders at the project root or inside a
+  selected folder, rename inline, expand/collapse nested folders, and delete
+  items with confirmation. Folder deletes cascade to their children. Names
+  cannot contain slashes or control characters, and duplicate sibling names
+  are rejected by a unique database index. Caps: 500 nodes per project.
+- **Code editor:** click a file to fetch its content on demand, edit with line
+  numbers, a language label, cursor position, character counter, and Tab
+  indentation (two spaces), then save with **Save** or **Ctrl/Cmd+S**. Unsaved
+  edits are flagged in the status bar and guarded before switching files,
+  projects, or closing the page. Caps: 200,000 characters per file, stored with
+  LF line endings.
+- **Storage model:** `workspace_projects` holds lightweight project rows and
+  `workspace_files` stores the tree as an adjacency list (`parent_id`). Folders
+  store empty content and no language. Project loads return metadata only;
+  `GET /api/workspace/files/<file_id>` is the only route that returns
+  `file_content`.
+- **Security:** every query is scoped to the signed-in `user_id`; UUID,
+  parent-folder ownership, folder-only move targets, and cycle prevention are
+  validated server-side, and CSRF protection and rate limits apply to all
+  mutations.
+
+| Endpoint | Method | Notes |
+|---|---|---|
+| `/api/workspace/projects` | GET | Signed in · list the account's projects, most recently active first |
+| `/api/workspace/projects` | POST | Signed in · 30/min · create a project (optional starter template) |
+| `/api/workspace/projects/from-voice` | POST | Signed in · 10/min · transcribe a recording with Whisper and create a Groq-laid-out project stack |
+| `/api/workspace/projects/<id>` | GET | Signed in · project details plus metadata-only tree |
+| `/api/workspace/projects/<id>` | PATCH | Signed in · 30/min · update name and/or description |
+| `/api/workspace/projects/<id>` | DELETE | Signed in · 30/min · delete project and cascade its tree |
+| `/api/workspace/projects/<id>/files` | POST | Signed in · 120/min · create a file or folder |
+| `/api/workspace/files/<id>` | GET | Signed in · open one file (returns `file_content`) |
+| `/api/workspace/files/<id>` | PATCH | Signed in · 120/min · rename, save content, and/or move |
+| `/api/workspace/files/<id>` | DELETE | Signed in · 120/min · delete a file or folder tree |
+
+The `workspace_projects` and `workspace_files` tables, indexes, triggers, RLS
+policies, and service-role grants are defined in `Supabase Schema/schema.md`.
+
 ## World
 
 The **World** page at `/world` is linked from the top navigation for signed-in
@@ -417,10 +463,83 @@ history.
 |---|---|---|
 | `/api/world/actions` | GET | Signed in · 120/min · recent AI actions and summary counts for the account (`limit`, max 100) |
 
+## Voice Assistant
+
+The **Voice Assistant** is an app-wide feature enabled from **Settings →
+Voice Assistant**. The preference is stored in the browser per signed-in
+account.
+
+- **Top-nav icon:** when enabled, a blue microphone icon appears centered in the
+  top navigation on every page.
+- **Record a command:** click the icon to start recording and click it again to
+  stop. The recording is sent to `POST /api/assistant/route`.
+- **Topic routing:** Whisper transcribes the command, the AI model derives a
+  short topic and summary, and the assistant opens the most appropriate Festre
+  page (including `/tools?tool=pipelines`, `/tools?tool=build`,
+  `/tools?tool=notes`, and `/tools?tool=workspace`).
+- **Auto-disable:** stopping a recording switches the feature back off in
+  Settings and removes the icon from the top nav completely.
+
+| Endpoint | Method | Notes |
+|---|---|---|
+| `/api/assistant/route` | POST | Signed in - 10/min - Whisper command + topic/page route |
+
+## Accounts and access
+
+Festre uses email and password accounts stored in Supabase with Werkzeug
+password hashes. Signup creates an account and sends a single-use, time-limited
+email verification code (through Resend or SMTP). Login is rate-limited and
+records login attempts; IP addresses are stored only as keyed HMAC-SHA256
+hashes. The Account page (`/auth`) shows the signed-in profile, verification
+state, and logout, while Settings (`/settings`) lets users switch the theme,
+toggle the Voice Assistant, change their password, and request/confirm an email
+change with another one-time code. Sessions are server-side (Redis in
+production) and every mutating request carries a CSRF token.
+
+| Endpoint | Method | Notes |
+|---|---|---|
+| `/api/signup` | POST | 5/hour · create an account |
+| `/api/login` | POST | 10/min · sign in |
+| `/api/auth/send-code` | POST | 3/hour · send a verification code |
+| `/api/auth/verify` | POST | 10/min · verify a code |
+| `/api/auth/logout` | POST | Sign out and unlink hashed IP records |
+| `/api/settings/change-password` | POST | 10/min · change password |
+| `/api/settings/request-email-change` | POST | 3/hour · send email-change code |
+| `/api/settings/confirm-email-change` | POST | 10/min · confirm new email |
+
+## Contact
+
+The Contact page (`/contact`) lets visitors send the Festre team a message.
+Signed-in senders are associated with their account email; signed-out visitors
+may send anonymously or with an email address that belongs to an account. The
+message is stored in the Supabase `contact` table with subject (max 200
+characters) and message (max 5,000 characters).
+
+| Endpoint | Method | Notes |
+|---|---|---|
+| `/api/contact` | POST | 5/hour · store a contact enquiry |
+
+## Help and guidance
+
+The Help page (`/help`) is a sectioned user guide linked from the top
+navigation. It covers getting started, the four Tools panels (Pipelines, Build,
+Notes, Workspace), the World dashboard, Voice Assistant, account and settings
+pages, and contact. Anchor links jump directly to each section.
+
+## Responsive interface
+
+The React single-page app adapts across desktop and mobile widths. The Tools
+page fills the viewport without page scrolling, keeps the sidebar pinned on
+wide screens, and stacks the sidebar above the active panel on small screens.
+Each tool panel handles its own scrolling, dialogs are focus-trapped and
+keyboard accessible (Escape closes the topmost dialog), and the Workspace tool
+falls back to an inline project list on narrow layouts.
+
 **Frontend:** `display/src/pages/tools/ToolsPage.tsx` lays out the full-viewport tool switcher,
 `display/src/components/pipeline/PipelinesPanel.tsx` renders Festre Pipeline,
 `display/src/components/build/BuildPanel.tsx` renders Build,
-`display/src/components/notes/NotesPanel.tsx` renders Notes, and
+`display/src/components/notes/NotesPanel.tsx` renders Notes,
+`display/src/components/workspace/WorkspacePanel.tsx` renders Workspace, and
 `display/src/pages/world/WorldPage.tsx` renders World. Shared recording helpers
 live in `display/src/components/voice/recordingData.ts`.
 
@@ -510,9 +629,13 @@ npm run build
     <tr><td><code>SMTP_USER</code> / <code>SMTP_PASSWORD</code></td><td>SMTP login. <code>SMTP_USER</code> also becomes the default From address.</td></tr>
     <tr><td><code>SMTP_USE_TLS</code></td><td>Use STARTTLS; defaults to <code>true</code>.</td></tr>
     <tr><td><code>GROQ_API_KEY_WHISPER</code></td><td>Groq key used by Whisper transcription.</td></tr>
-    <tr><td><code>GROQ_API_KEY_AI</code></td><td>Groq key used by Build AI actions; falls back to <code>GROQ_API_KEY_OSS</code>, then <code>GROQ_API_KEY</code>.</td></tr>
+    <tr><td><code>GROQ_API_KEY_AI</code></td><td>Groq key used by Build AI actions and Workspace voice project layouts; falls back to <code>GROQ_API_KEY_OSS</code>, then <code>GROQ_API_KEY</code>.</td></tr>
+    <tr><td><code>WORKSPACE_MODEL</code></td><td>Groq chat model for Workspace voice project layouts; defaults to <code>PIPELINES_MODEL</code>.</td></tr>
+    <tr><td><code>WORKSPACE_FALLBACK_MODEL</code></td><td>Fallback Groq chat model for Workspace voice project layouts; defaults to <code>WORKSPACE_MODEL</code>.</td></tr>
     <tr><td><code>BUILD_MODEL</code></td><td>Groq chat model for Build actions; defaults to <code>openai/gpt-oss-120b</code>.</td></tr>
     <tr><td><code>BUILD_FALLBACK_MODEL</code></td><td>Fallback Groq chat model for Build actions; defaults to <code>BUILD_MODEL</code>.</td></tr>
+    <tr><td><code>PIPELINES_MODEL</code></td><td>Groq chat model for Pipeline summaries; falls back to the Build chat model settings.</td></tr>
+    <tr><td><code>PIPELINES_FALLBACK_MODEL</code></td><td>Fallback Groq chat model for Pipeline summaries.</td></tr>
     <tr><td><code>WHISPER_LANGUAGE</code></td><td>Optional transcription language; defaults to <code>en</code>.</td></tr>
     <tr><td><code>VOICE_STORAGE_QUOTA_MB</code></td><td>Free voice storage per account, in MB; defaults to <code>50</code>.</td></tr>
     <tr><td><code>VOICE_SIGNED_URL_TTL_SECONDS</code></td><td>Lifetime of voice playback links, in seconds; defaults to <code>3600</code>.</td></tr>
@@ -529,17 +652,20 @@ rover-solutions/
 │   ├── public/              Static assets and favicon
 │   └── src/
 │       ├── assets/          Icons and imagery
-│       ├── components/      Navigation, voice, build, notes, contact, and shared UI
+│       ├── components/      Navigation, pipeline, build, notes, workspace, voice, contact, and shared UI
 │       ├── contexts/        Auth, theme, and flash-message providers
 │       ├── lib/             Typed API client and theme helpers
-│       └── pages/           Home, Tools, Contact, login, signup, auth, settings, world
+│       └── pages/           Home, Tools, Help, Contact, login, signup, auth, settings, world
 ├── main/
 │   ├── __init__.py          Flask app factory and blueprint registration
 │   ├── extensions.py        Login, sessions, CSRF, rate limits, Supabase
 │   └── src/
 │       ├── models/          Account model
 │       ├── services/        Account, email, world action, and external-service logic
-│       └── routes/          JSON API blueprints (auth, voice, notes, build, world, etc.) and SPA serving
+│       └── routes/          JSON API blueprints (auth, pipeline, build, notes, workspace, voice, world, etc.) and SPA serving
+├── Supabase Schema/         Database schema, setup SQL, triggers, and RLS docs
+├── Features.md              In-depth guide to every feature and the future roadmap
+├── Future.md                Working notes and deferred voice/Whisper ideas
 ├── dev.py                   Runs Flask and Vite together
 ├── config.py                Environment-based configuration
 ├── Dockerfile               Multi-stage frontend + backend image
@@ -591,6 +717,18 @@ rover-solutions/
       <td><code>build_id</code>, <code>user_id</code>, <code>build_name</code>, <code>build_description</code>, <code>build_markdown</code>, <code>build_created_at</code>, <code>build_updated_at</code></td>
     </tr>
     <tr>
+      <td><code>pipeline_files</code></td>
+      <td><code>pipeline_id</code>, <code>user_id</code>, <code>pipeline_title</code>, <code>pipeline_description</code>, <code>pipeline_markdown</code>, <code>pipeline_created_at</code>, <code>pipeline_updated_at</code></td>
+    </tr>
+    <tr>
+      <td><code>workspace_projects</code></td>
+      <td><code>project_id</code>, <code>user_id</code>, <code>project_name</code>, <code>project_description</code>, <code>project_created_at</code>, <code>project_updated_at</code></td>
+    </tr>
+    <tr>
+      <td><code>workspace_files</code></td>
+      <td><code>file_id</code>, <code>project_id</code>, <code>user_id</code>, <code>parent_id</code>, <code>file_name</code>, <code>file_kind</code>, <code>file_language</code>, <code>file_content</code>, <code>file_created_at</code>, <code>file_updated_at</code></td>
+    </tr>
+    <tr>
       <td><code>world_actions</code></td>
       <td><code>action_id</code>, <code>user_id</code>, <code>action_name</code>, <code>action_build_id</code>, <code>action_status</code>, <code>action_started_at</code>, <code>action_completed_at</code>, <code>action_duration_ms</code>, <code>action_error</code>, <code>action_metadata</code></td>
     </tr>
@@ -601,10 +739,12 @@ rover-solutions/
   </table>
 </details>
 
-**Build and World tables:** the `build_files` and `world_actions` tables must
-exist in Supabase with service-role grants for persistent Build files and World
-action history. If `world_actions` is missing, World falls back to an in-process
-memory list in development (not shared across Gunicorn workers).
+**Feature tables:** `build_files`, `pipeline_files`, `workspace_projects`,
+`workspace_files`, and `world_actions` must exist in Supabase with service-role
+grants for persistent Build files, Pipeline markdown files, Workspace projects
+and file trees, and World action history. If `world_actions` is missing, World
+falls back to an in-process memory list in development (not shared across
+Gunicorn workers).
 
 **Database privileges:** the backend uses the secret (`service_role`) key, which
 bypasses RLS but still needs explicit table grants. Run this once in the
@@ -615,6 +755,8 @@ grant select, insert, update, delete on public.notes to service_role;
 grant select, insert, update, delete on public.note_data to service_role;
 grant select, insert, update, delete on public.build_files to service_role;
 grant select, insert, update, delete on public.pipeline_files to service_role;
+grant select, insert, update, delete on public.workspace_projects to service_role;
+grant select, insert, update, delete on public.workspace_files to service_role;
 grant select, insert, update, delete on public.world_actions to service_role;
 grant select, insert, update, delete on public."Festre Voice" to service_role;
 ```
