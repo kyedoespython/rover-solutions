@@ -2,6 +2,11 @@
 // connected by lines that carry an animated blue flow while an action runs.
 // The "Action title" box shows the topic/title produced by Whisper + Groq
 // (for example, asking to create a Python Flask server shows "Flask Server").
+// The flow shrinks to fit the page: stacked vertically with vertical connectors
+// on small screens, and a single horizontal row with horizontal connectors on
+// wider screens.
+import { Fragment } from "react";
+
 export type PipelineStage =
   | "idle"
   | "recording"
@@ -73,9 +78,14 @@ export function PipelineFlowDiagram({
   ];
 
   return (
-    <div className="w-full overflow-x-auto pb-1 [scrollbar-width:thin]">
-      <style>{`@keyframes pipeline-blue-flow { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } } .pipeline-blue-flow { animation: pipeline-blue-flow 0.9s linear infinite; }`}</style>
-      <div className="mx-auto flex min-w-max items-center justify-center rounded-2xl border-2 border-black bg-white px-4 py-5 sm:px-6 sm:py-6">
+    <div className="w-full">
+      <style>{`
+        @keyframes pipeline-flow-y { 0% { transform: translateY(-100%); } 100% { transform: translateY(300%); } }
+        @keyframes pipeline-flow-x { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
+        .pipeline-flow-dot { animation: pipeline-flow-y 0.9s linear infinite; }
+        @media (min-width: 640px) { .pipeline-flow-dot { animation-name: pipeline-flow-x; } }
+      `}</style>
+      <div className="mx-auto flex w-full flex-col items-stretch justify-center rounded-2xl border-2 border-black bg-white px-3 py-4 sm:flex-row sm:items-center sm:px-4 sm:py-6">
         {steps.map((step, index) => {
           const stepDone = done.includes(step.id);
           const stepActive = active.includes(step.id);
@@ -87,9 +97,9 @@ export function PipelineFlowDiagram({
             : false;
 
           return (
-            <div key={step.id} className="flex items-center">
+            <Fragment key={step.id}>
               <div
-                className={`flex min-w-[140px] max-w-[210px] flex-col items-center justify-center gap-1 rounded-xl border-2 px-4 py-3 text-center transition-colors sm:min-w-[160px] sm:px-5 sm:py-4 ${
+                className={`flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl border-2 px-3 py-3 text-center transition-colors sm:px-4 sm:py-4 ${
                   stepActive
                     ? "border-blue-600 bg-blue-50 text-blue-800 shadow-[0_0_0_3px_rgba(37,99,235,0.15)]"
                     : stepDone
@@ -98,7 +108,7 @@ export function PipelineFlowDiagram({
                 } ${isTopic && hasTopic ? "border-black" : ""}`}
               >
                 <span
-                  className={`flex items-center justify-center gap-1.5 text-sm font-semibold leading-tight sm:text-base ${
+                  className={`flex flex-wrap items-center justify-center gap-1.5 text-sm font-semibold leading-tight sm:text-base ${
                     isTopic && hasTopic ? "break-words" : ""
                   }`}
                 >
@@ -110,7 +120,7 @@ export function PipelineFlowDiagram({
                   {step.label}
                 </span>
                 <span
-                  className={`text-[11px] ${
+                  className={`text-[11px] sm:text-xs ${
                     stepActive ? "text-blue-700/70" : "text-black/35"
                   }`}
                 >
@@ -120,17 +130,17 @@ export function PipelineFlowDiagram({
 
               {next && (
                 <span
-                  className={`relative mx-1 h-[3px] w-9 shrink-0 overflow-hidden rounded-full sm:mx-2 sm:w-14 ${
+                  className={`relative mx-auto my-1.5 h-6 w-[3px] shrink-0 overflow-hidden rounded-full sm:mx-2 sm:my-0 sm:h-[3px] sm:w-8 ${
                     connectorDone ? "bg-blue-600" : "bg-black/20"
                   }`}
                   aria-hidden="true"
                 >
                   {connectorFlowing && (
-                    <span className="pipeline-blue-flow absolute inset-y-0 left-0 w-1/2 rounded-full bg-blue-600" />
+                    <span className="pipeline-flow-dot absolute left-0 top-0 h-1/2 w-full rounded-full bg-blue-600 sm:h-full sm:w-1/2" />
                   )}
                 </span>
               )}
-            </div>
+            </Fragment>
           );
         })}
       </div>
