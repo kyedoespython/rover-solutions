@@ -626,20 +626,23 @@ make start
 
 This starts both development servers and stops them together with `Ctrl+C`:
 
-- React app: <http://localhost:5173>
-- Flask API: <http://127.0.0.1:5000>
+- React app: `http://<TRUSTED_HOSTS-IP>:5173`
+- Flask API: `http://<TRUSTED_HOSTS-IP>:5050`
 
 You can also run them separately:
 
 ```bash
 # Terminal 1 - backend
-flask --app main run --host=127.0.0.1 --port=5000 --debug
+make run
 
 # Terminal 2 - frontend
-cd display
-npm run dev
+make frontend-dev
 ```
 
+The development targets bind to the first IP in `TRUSTED_HOSTS` from `.env`.
+Set `HOST` when invoking `make` to override it. Allow ports 5050 and 5173
+through the VPS firewall to access the development servers remotely. The
+interactive Flask debugger is disabled by these development targets.
 Vite proxies `/api` requests to Flask. To build the production bundle:
 
 ```bash
@@ -815,10 +818,30 @@ removes the account's links in `account_ip_addresses`.
 ### Docker
 
 ```bash
-docker compose up --build
+cd ~/Storage/FlaskServer/rover-solutions
+sudo systemctl enable --now docker
+sudo docker compose up --pull always --build -d
+sudo docker compose ps
 ```
 
-The image builds the React bundle in a Node stage, installs the Python runtime in a separate stage, and serves the app with Gunicorn on port `8000`. The container binds to `$PORT` (default `8000`), runs with `APP_ENV=production`, and boots through `wsgi:app`.
+The detached Compose stack keeps running after an SSH or desktop disconnect. Docker is enabled at boot, and both Compose services use `restart: unless-stopped`, so Docker restarts them after a VPS reboot unless you explicitly stopped them. The `ubuntu` account on this VPS needs `sudo` to access Docker.
+
+The image builds the React bundle in a Node stage, installs the Python runtime in a separate stage, and serves the app with Gunicorn inside the web container on port `8000`. The host port comes from `APP_PORT` in `.env` (currently `5050`), so open `http://<VPS-IP>:5050`. The React bundle is served by Flask; Vite's development port `5173` is not used by this deployment. Compose supplies Redis to the web container on its private network.
+
+Useful container commands, run from the project directory:
+
+```bash
+sudo docker compose ps
+sudo docker compose logs -f web    # Ctrl+C stops log viewing, not the containers
+sudo docker compose restart web
+sudo docker compose stop           # Stop containers but keep them
+sudo docker compose start          # Start stopped containers
+sudo docker compose down           # Remove containers/network; named data volumes remain
+```
+
+Avoid `docker compose down -v` unless you intend to delete the persistent Redis and app-instance volumes. The Compose `APP_ENV` follows `.env`; configure HTTPS before using production secure-cookie settings on a public VPS.
+
+For hot-reload development, use `make start` instead of the Docker web service. It occupies ports `5050` and `5173`; do not run both modes simultaneously. A `tmux` session can keep development servers alive after disconnect, but only Docker's restart policy brings the Compose services back after reboot.
 
 ### Render
 

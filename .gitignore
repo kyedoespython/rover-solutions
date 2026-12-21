@@ -13,7 +13,8 @@ __pycache__/
 !Features.md
 # Canonical database schema documentation (tables, SQL, RLS, triggers).
 !Supabase Schema/schema.md
-# VPS deployment runbook (infrastructure + secrets guidance — never commit)
+# VPS deployment runbook (local-only; never commit)
+VPS.md
 VPS_SETUP.md
 
 # React

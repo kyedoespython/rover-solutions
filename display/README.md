@@ -40,11 +40,11 @@ npm install
 npm run dev
 ```
 
-The Vite dev server proxies `/api` requests to the Flask app on
-`http://127.0.0.1:5000`. Start the backend from the repository root:
+The Vite dev server proxies `/api` requests to Flask. From the repository
+root, start the backend and frontend with:
 
 ```bash
-flask --app main run --port 5000 --debug
+make start
 ```
 
 ## Production build

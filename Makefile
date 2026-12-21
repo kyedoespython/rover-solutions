@@ -3,6 +3,13 @@
 APP_ENV ?= development
 export APP_ENV
 
+APP_PORT ?= $(shell awk -F= '/^APP_PORT=/ {gsub(/[[:space:]\r]/, "", $$2); if ($$2 != "") {print $$2; found=1}; exit} END {if (!found) print "5050"}' .env 2>/dev/null)
+export APP_PORT
+
+PYTHON ?= $(shell if [ -x venv/bin/python ]; then printf '%s' venv/bin/python; elif [ -x .venv/bin/python ]; then printf '%s' .venv/bin/python; else printf '%s' python3; fi)
+NPM ?= npm
+HOST ?= $(shell awk -F= '/^TRUSTED_HOSTS=/ {split($$2, hosts, ","); gsub(/^[[:space:]]+|[[:space:]]+$$/, "", hosts[1]); if (hosts[1] != "") {print hosts[1]; found=1}; exit} END {if (!found) print "127.0.0.1"}' .env 2>/dev/null)
+
 help:
 	@echo Available commands:
 	@echo   make install          - Install Python dependencies
@@ -17,31 +24,31 @@ help:
 	@echo   make clean            - Remove __pycache__ and .pyc files
 
 install:
-	pip install -r requirements.txt
+	$(PYTHON) -m pip install -r requirements.txt
 
 run:
-	flask --app main run --host=127.0.0.1 --port=5000 --debug
+	$(PYTHON) -m flask --app main run --host=$(HOST) --port=$(APP_PORT) --debug --no-debugger
 
 dev:
-	flask --app main run --host=127.0.0.1 --port=5000 --debug
+	$(PYTHON) -m flask --app main run --host=$(HOST) --port=$(APP_PORT) --debug --no-debugger
 
 start:
-	python dev.py
+	FLASK_HOST="$(HOST)" $(PYTHON) dev.py
 
 test:
-	python -m pytest tests/ -v
+	$(PYTHON) -m pytest tests/ -v
 
 frontend-install:
-	cd display && npm install
+	$(NPM) --prefix display install
 
 frontend-dev:
-	cd display && npm run dev
+	FLASK_HOST="$(HOST)" $(NPM) --prefix display run dev -- --host=$(HOST)
 
 frontend-build:
-	cd display && npm run build
+	$(NPM) --prefix display run build
 
 docker-up:
 	docker compose up --pull always --build -d
 
 clean:
-	python -c "import pathlib, shutil; [shutil.rmtree(d, ignore_errors=True) for d in pathlib.Path('.').rglob('__pycache__') if 'venv' not in d.parts]"
+	$(PYTHON) -c "import pathlib, shutil; [shutil.rmtree(d, ignore_errors=True) for d in pathlib.Path('.').rglob('__pycache__') if 'venv' not in d.parts and '.venv' not in d.parts]"

@@ -14,10 +14,18 @@ import sys
 import time
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 ROOT = Path(__file__).resolve().parent
+load_dotenv(ROOT / ".env")
+
 FRONTEND_DIR = ROOT / "display"
-FLASK_HOST = "127.0.0.1"
-FLASK_PORT = 5000
+FLASK_HOST = (
+    os.getenv("FLASK_HOST")
+    or os.getenv("TRUSTED_HOSTS", "").split(",", 1)[0].strip()
+    or "127.0.0.1"
+)
+FLASK_PORT = int(os.getenv("APP_PORT", "5050"))
 
 
 def process_options() -> dict:
@@ -52,6 +60,7 @@ def start_flask() -> subprocess.Popen:
         f"--host={FLASK_HOST}",
         f"--port={FLASK_PORT}",
         "--debug",
+        "--no-debugger",
     ]
     return subprocess.Popen(flask_cmd, cwd=ROOT, **process_options())
 
@@ -80,7 +89,9 @@ def wait_for_flask(process: subprocess.Popen, timeout: float = 30.0) -> None:
 
 def start_vite() -> subprocess.Popen:
     return subprocess.Popen(
-        [npm_path(), "run", "dev"], cwd=FRONTEND_DIR, **process_options()
+        [npm_path(), "run", "dev", "--", f"--host={FLASK_HOST}"],
+        cwd=FRONTEND_DIR,
+        **process_options(),
     )
 
 
@@ -137,7 +148,7 @@ def main() -> int:
         processes.append(start_vite())
 
         print(f"Flask API: http://{FLASK_HOST}:{FLASK_PORT}", flush=True)
-        print("React app: http://localhost:5173", flush=True)
+        print(f"React app: http://{FLASK_HOST}:5173", flush=True)
         print("Press Ctrl+C to stop both servers.", flush=True)
 
         while all(process.poll() is None for process in processes):
