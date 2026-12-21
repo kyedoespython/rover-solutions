@@ -24,13 +24,24 @@
 
 ## Overview
 
-Festre is a voice-first workspace for working with spoken ideas. Record a voice note in the browser, transcribe and summarize it with Whisper and an AI model, save the summary as a reusable markdown pipeline, run reusable Build instructions against transcripts, write private Notes, and build coding projects in Workspace — then track AI actions in World.
+Festre is a voice-first workspace for working with spoken ideas. Record a voice note in the browser, transcribe and summarize it with Whisper and an AI model, save the summary as a reusable markdown pipeline, run Build instructions against transcripts through the API, write private Notes, and build coding projects in Workspace — then track Build runs in World.
 
-The guiding principle is simple: **your audio and your files stay private, and saved recordings are only ever exposed through short-lived signed links.**
+Festre keeps saved legacy recordings in a private Supabase Storage bucket and
+serves playback through short-lived signed links. Pipeline, Workspace voice
+project, and Voice Assistant recordings are sent to Groq for transcription and
+are not retained by those flows.
 
 Festre is designed for analysts, founders, and teams who want to capture and act on ideas without switching tools. It is a proprietary product built by **Rover Solutions**.
 
-The platform foundation — accounts, authentication, contact, notes, settings, and the React application shell — is implemented today, along with Festre Pipeline, Build AI instructions, World action tracking, in-workspace Notes, the coding Workspace, and the optional Voice Assistant. The legacy voice API still provides private audio storage, signed playback, saved recordings, and Whisper transcription. Home is a landing hero with a **Begin your journey** button that opens the Tools workspace page, where Pipelines, Build, Notes, and Workspace share one full-viewport white workspace.
+The platform foundation — accounts, authentication, contact, notes, settings, and the React application shell — is implemented today, along with Festre Pipeline, Build instruction management and its API run endpoint, World action tracking, in-workspace Notes, the coding Workspace, and the optional Voice Assistant. The legacy voice API still provides private audio storage, signed playback, saved recordings, and Whisper transcription. Home is a landing hero with a **Begin your journey** button that opens the Tools workspace page, where Pipelines, Build, Notes, and Workspace share one full-viewport white workspace.
+
+## In this README
+
+- [Features and integrations](#features)
+- [Architecture and request flows](#architecture)
+- [User-facing feature guides](#tools-workspace): [Pipelines](#festre-pipeline) · [Build](#build) · [Notes](#notes) · [Workspace](#workspace) · [World](#world) · [Voice Assistant](#voice-assistant) · [Accounts](#accounts-and-access) · [Contact](#contact)
+- [Getting started](#getting-started) · [Environment variables](#environment-variables) · [Database](#database) · [Deployment](#deployment)
+- [Project structure](#project-structure) · [License](#license)
 
 ## Why Festre
 
@@ -63,12 +74,12 @@ Each row links to its full documentation in the matching section below. For a de
   </tr>
   <tr>
     <td><strong><a href="#festre-pipeline">Festre Pipeline</a></strong></td>
-    <td>Record a voice note in the browser, transcribe and summarize it with Groq Whisper and a chat model, and save the summary as reusable markdown pipeline files. The legacy voice endpoints still provide private audio storage, signed playback URLs, saved recordings, and transcription.</td>
+    <td>Record a voice note in the browser, send it for Groq Whisper transcription and AI summarization, then save the result as reusable markdown. The separate legacy voice API supports private stored recordings and signed playback URLs.</td>
     <td>✅ Live</td>
   </tr>
   <tr>
     <td><strong><a href="#build">Build</a></strong></td>
-    <td>Create, edit, and delete reusable markdown instruction files per account. Run a file against a transcript through Groq to produce an AI result, tracked in World.</td>
+    <td>Create, edit, and delete reusable markdown instruction files per account. An authenticated API endpoint runs a file against a supplied transcript through Groq and records the run in World.</td>
     <td>✅ Live</td>
   </tr>
   <tr>
@@ -83,12 +94,12 @@ Each row links to its full documentation in the matching section below. For a de
   </tr>
   <tr>
     <td><strong><a href="#world">World</a></strong></td>
-    <td>Signed-in dashboard at <code>/world</code> showing actions started, actions that reached their target/goal, failed actions, average completion time, live running actions, and recent history.</td>
+    <td>Signed-in dashboard at <code>/world</code> showing Build runs: started, completed, failed, average completion time, currently running actions, and recent history.</td>
     <td>✅ Live</td>
   </tr>
   <tr>
     <td><strong><a href="#voice-assistant">Voice Assistant</a></strong></td>
-    <td>Optional blue microphone in the top navigation that records a spoken command, transcribes it with Whisper, and opens the most relevant Festre page.</td>
+    <td>Optional floating robot assistant that records a spoken command, transcribes it with Whisper, and opens an allowed Festre page.</td>
     <td>✅ Live</td>
   </tr>
   <tr>
@@ -133,7 +144,7 @@ Each row links to its full documentation in the matching section below. For a de
   </tr>
   <tr>
     <td><strong>Redis</strong></td>
-    <td>Server-side sessions and rate-limit counters. Required in production; optional locally.</td>
+    <td>Production server-side sessions and rate-limit counters. Required in production; optional locally, where sessions fall back to filesystem storage.</td>
     <td>✅ Live</td>
   </tr>
   <tr>
@@ -201,7 +212,7 @@ Each row links to its full documentation in the matching section below. For a de
   <br />
   <ul>
     <li>CSRF tokens on every mutating request.</li>
-    <li>Rate limiting on signup, login, contact, auth-code, voice, notes, Build, Pipeline, Workspace, and World endpoints.</li>
+    <li>Rate limiting on signup, login, contact, auth-code, voice, assistant, notes, Build, Pipeline, Workspace, and World endpoints.</li>
     <li>Per-account ownership checks on every project, file, note, Build, Pipeline, and World query.</li>
     <li>Hashed passwords and hashed IP storage.</li>
     <li>Short-lived, single-use email verification codes.</li>
@@ -218,41 +229,71 @@ flowchart TD
     Flask --> PostgREST["Supabase PostgREST"]
     PostgREST --> Postgres["Postgres (accounts, notes, build_files, pipeline_files, workspace, world_actions, Festre Voice)"]
     Flask --> Storage["Supabase Storage (private Festre Audio Files bucket)"]
-    Flask --> Redis["Redis (server-side sessions + rate limits)"]
+    Flask --> Redis["Redis (production sessions + rate limits; filesystem session fallback in development)"]
     Flask --> Email["Resend / SMTP (verification-code email)"]
-    Flask --> Groq["Groq API (Whisper transcription + Build AI actions)"]
+    Flask --> Groq["Groq API (Whisper and chat-model features)"]
 ```
 
-Voice flow on the same backend:
+Mutating API request and CSRF flow:
 
 ```mermaid
 flowchart LR
-    Mic["Microphone recording"] --> FFmpeg["FFmpeg compression"]
-    FFmpeg --> Bucket["Private Supabase bucket"]
-    Bucket --> Signed["Signed URL playback"]
-    Bucket --> Whisper["Groq Whisper"]
-    Whisper --> Transcript["Transcript in the browser"]
+    Browser -->|"GET /api/csrf"| TokenRoute["Flask generates CSRF token"]
+    TokenRoute --> Session[("Redis session (filesystem fallback in development)")]
+    TokenRoute -->|"token + session cookie"| Browser
+    Browser -->|"POST / PATCH / DELETE + X-CSRFToken"| Protect["Flask-WTF validates token"]
+    Protect -->|"valid"| Route["API route checks login and ownership"]
+    Route --> Data["Supabase or configured service"]
+    Protect -->|"invalid or expired"| Error["JSON 400 CSRF error"]
 ```
 
-Build action flow:
+Legacy voice storage and transcription flows:
 
 ```mermaid
 flowchart LR
-    Input["Transcript + Build markdown"] --> Run["Groq chat (Build action)"]
-    Run --> Output["Output + timing"]
-    Run --> World["world_actions"]
-    World --> Dashboard["World dashboard"]
+    Browser -->|"POST /api/voice/upload"| Upload["Flask validates and compresses audio"]
+    Upload --> Bucket[("Private Supabase Storage")]
+    Upload --> Metadata[("Festre Voice metadata row")]
+    Browser -->|"request playback URL"| Signed["Flask returns short-lived signed URL"]
+    Signed --> Bucket
+    Browser2["Browser audio"] -->|"POST /api/voice/transcribe"| Direct["Flask streams audio to Groq Whisper"]
+    Direct --> Transcript["Transcript returned to browser"]
 ```
 
-Workspace flow:
+Build action and World tracking flow:
 
 ```mermaid
 flowchart LR
-    List["Project list / tree metadata"] --> Explorer["Sidebar explorer"]
-    Explorer -->|"click file"| Fetch["GET /api/workspace/files/:id"]
-    Fetch --> Editor["Editor"]
-    Editor -->|"Ctrl+S"| Patch["PATCH content"]
+    Client["Build API client"] -->|"POST /api/build/run: build_id + transcript"| Load["Load account-owned Build file"]
+    Load --> Start["Create running World action"]
+    Start --> Groq["Run Build prompt through Groq"]
+    Groq -->|"success"| Complete["Save completed status and timing"]
+    Groq -->|"failure"| Failed["Save failed status and timing"]
+    Complete --> Actions[("Supabase world_actions")]
+    Failed --> Actions
+    World["World page"] -->|"poll GET /api/world/actions"| Actions
+    Actions --> World
 ```
+
+Workspace project and file flow:
+
+```mermaid
+flowchart LR
+    Browser -->|"GET /api/workspace/projects"| Projects["List projects and metadata"]
+    Projects --> ProjectDB[("Supabase workspace_projects")]
+    Browser -->|"GET /api/workspace/projects/:id"| Tree["Load project details and tree metadata"]
+    Tree --> FilesDB[("Supabase workspace_files")]
+    Browser -->|"click file: GET /api/workspace/files/:id"| Content["Load one file's content"]
+    Content --> Editor["Edit in Workspace"]
+    Editor -->|"PATCH /api/workspace/files/:id"| Save["Validate ownership and save"]
+    Save --> FilesDB
+```
+
+The browser fetch wrapper obtains a CSRF token and retries a mutation once with
+a fresh token if Flask rejects the cached token. Sessions use Redis in
+production; development falls back to filesystem sessions if Redis is
+unavailable. Rotating `SECRET_KEY` invalidates existing sessions and tokens,
+and production session cookies require HTTPS.
 
 ## Pages
 
@@ -269,7 +310,7 @@ flowchart LR
   <tr><td><code>/signup</code></td><td>Create a new account</td></tr>
   <tr><td><code>/auth</code></td><td>Account page, verification codes, and logout</td></tr>
   <tr><td><code>/settings</code></td><td>Theme, password change, email change, verification, and logout</td></tr>
-  <tr><td><code>/world</code></td><td>Signed-in live AI action dashboard with started, reached-target, failed, and average completion stats</td></tr>
+  <tr><td><code>/world</code></td><td>Signed-in Build-run dashboard with started, completed, failed, and average completion stats</td></tr>
 </table>
 
 ## Tools workspace
@@ -294,14 +335,15 @@ markdown pipeline files into one section.
   clicked, with a pulsing ring and an animated waveform shown while recording.
   A timer shows the elapsed length.
 - **Latest-only browser cache:** the newest recording is stored in IndexedDB
-  under a single fixed key; recording again overwrites the previous audio. No
-  audio is uploaded or stored in the database.
+  under a single fixed key; recording again overwrites the previous audio.
 - **Summary pipeline:** when a recording stops it is sent to
   `POST /api/pipeline/summarize`, which transcribes it with Groq Whisper
   (`whisper-large-v3-turbo`), determines a short topic from the transcript, and
   summarizes it into markdown with `PIPELINES_MODEL` (falling back to
-  `PIPELINES_FALLBACK_MODEL`). The fetched topic and summary are shown in the
-  panel, with the topic prefilled as the title of a new markdown file.
+  `PIPELINES_FALLBACK_MODEL`). Audio is uploaded to the backend and sent to
+  Groq for transcription, but the Pipeline flow does not persist the audio.
+  The fetched topic and summary are shown in the panel, with the topic
+  prefilled as the title of a new markdown file.
 - **Pipeline boxes:** saved markdown files are fetched from `pipeline_files`
   and shown in a dedicated **Saved pipelines** section further down the page as
   compact boxes with their data inside.
@@ -318,10 +360,12 @@ markdown pipeline files into one section.
 flowchart LR
     Record["Record voice"] --> Cache["IndexedDB (latest-only)"]
     Cache --> Stop["Stop: finalize WAV 16 kHz"]
-    Stop --> Whisper["Groq Whisper (whisper-large-v3-turbo)"]
+    Stop -->|"POST /api/pipeline/summarize (audio)"| Flask["Flask API"]
+    Flask --> Whisper["Groq Whisper (whisper-large-v3-turbo)"]
     Whisper --> Model["PIPELINES_MODEL summary"]
     Model --> Prefill["Topic + markdown prefilled"]
-    Prefill --> Save["Save to pipeline_files"]
+    Prefill -->|"user saves"| Save["POST /api/pipeline"]
+    Save --> DB[("Supabase pipeline_files")]
 ```
 
 | Endpoint | Method | Notes |
@@ -368,18 +412,19 @@ transcript exactly, otherwise the transcript is appended under a
    recording or another client) together with the Build file id. The transcript
    is merged with the markdown instructions.
 
-3. **Run the AI action** — Call `POST /api/build/run` (or click **Run** where the
-   Build action is wired in) to send the transcript + Build markdown to Groq's
-   chat API. The `BUILD_MODEL` environment variable (default:
-   `openai/gpt-oss-120b`) determines which model runs, and the API key is taken
-   from `GROQ_API_KEY_AI`, falling back to `GROQ_API_KEY_OSS`, then
-   `GROQ_API_KEY`.
+3. **Run the AI action** — Call the authenticated `POST /api/build/run` endpoint
+   with the Build file id and transcript to send the merged prompt to Groq's
+   chat API. The current React Build editor supports file CRUD but does not yet
+   call this run endpoint or expose a Run button. The `BUILD_MODEL` environment
+   variable (default: `openai/gpt-oss-120b`) determines which model runs, and
+   the API key is taken from `GROQ_API_KEY_AI`, falling back to
+   `GROQ_API_KEY_OSS`, then `GROQ_API_KEY`.
 
 4. **View results in World** — The action starts a record in the `world_actions`
    Supabase table with `action_status`, `action_started_at`, and
    `action_duration_ms` when complete. The World dashboard (`/world`) polls
-   recent actions every 3 seconds and shows started/finished/failed counts, average
-   completion time, and live running actions.
+   recent Build runs every 3 seconds and shows started/completed/failed counts,
+   average completion time, and live running actions.
 
 | Endpoint | Method | Notes |
 |---|---|---|
@@ -396,6 +441,15 @@ left and a full-size editor on the right. The editor is sectioned into a title
 and description area at the top, a **Save as empty note** action that creates the
 note before any body text is written, and a long-form writing area that fills
 the rest of the right side. Notes can be up to 50,000 characters.
+
+```mermaid
+flowchart LR
+    Editor["Notes editor"] -->|"GET /api/notes"| List["Load signed-in user's notes"]
+    Editor -->|"POST / PATCH / DELETE + CSRF"| Guard["Authenticate and check ownership"]
+    List --> NotesDB[("Supabase notes + note_data")]
+    Guard --> NotesDB
+    NotesDB --> Editor
+```
 
 | Endpoint | Method | Notes |
 |---|---|---|
@@ -438,6 +492,23 @@ flowchart LR
     Save --> Open["Project opens in the editor"]
 ```
 
+- **Project and file flow:** project lists and tree loads return metadata only.
+  The editor fetches file content when a file is opened, and sends edits back
+  through the ownership-checked save endpoint.
+
+```mermaid
+flowchart LR
+    Browser -->|"GET /api/workspace/projects"| Projects["List owned projects"]
+    Projects --> ProjectDB[("workspace_projects")]
+    Browser -->|"GET /api/workspace/projects/:id"| Tree["Load project and tree metadata"]
+    Tree --> FilesDB[("workspace_files metadata")]
+    Browser -->|"open file: GET /api/workspace/files/:id"| Content["Fetch file content"]
+    Content --> Editor["Workspace editor"]
+    Editor -->|"PATCH /api/workspace/files/:id"| Validate["Check owner, parent, and file"]
+    Validate --> Save["Persist file changes"]
+    Save --> FilesDB
+```
+
 - **Explorer tree:** create files and folders at the project root or inside a
   selected folder, rename inline, expand/collapse nested folders, and delete
   items with confirmation. Folder deletes cascade to their children. Names
@@ -478,16 +549,32 @@ policies, and service-role grants are defined in `Supabase Schema/schema.md`.
 ## World
 
 The **World** page at `/world` is linked from the top navigation for signed-in
-users. It polls recent AI actions every 3 seconds and shows how many actions
-have started, how many reached their target/goal, how many failed, the average
-completion time of completed actions, live running actions, and recent action
-history.
+users. It currently tracks Build runs. It polls recent actions every 3 seconds
+and shows how many have started, completed, or failed, the average completion
+time of completed actions, live running actions, and recent action history.
 
 - **Storage:** actions are written best-effort to the Supabase `world_actions`
-  table. If the table is unavailable, a small in-process memory fallback keeps
-  the page usable locally (limited to the current worker process).
+  table. If reads or writes fail, the service falls back to an in-process
+  memory list. That fallback is limited to the current worker and is lost when
+  the process restarts.
 - **Timing:** `/api/build/run` stores `action_duration_ms` when an action
   finishes. The World summary averages those values for completed actions.
+
+```mermaid
+flowchart LR
+    BuildAPI["POST /api/build/run"] --> Start["Create running action"]
+    Start --> ActionDB[("world_actions")]
+    Start --> Groq["Run prompt with Groq"]
+    Groq --> Outcome{"Succeeded?"}
+    Outcome -->|"yes"| Complete["Record completed + duration"]
+    Outcome -->|"no"| Failed["Record failure + duration"]
+    Complete --> ActionDB
+    Failed --> ActionDB
+    WorldUI["World dashboard"] -->|"poll every 3 seconds"| List["GET /api/world/actions"]
+    List --> ActionDB
+    ActionDB --> List
+    List --> WorldUI
+```
 
 | Endpoint | Method | Notes |
 |---|---|---|
@@ -516,6 +603,17 @@ account.
 - **Security:** routing is restricted to the allowlist of Festre pages
   server-side, and the endpoint is signed-in and rate-limited.
 
+```mermaid
+flowchart LR
+    Settings["Enable assistant in Settings"] --> Preference["Per-account browser preference"]
+    Preference --> Robot["Floating assistant appears"]
+    User["Record spoken command"] -->|"POST /api/assistant/route"| Whisper["Groq Whisper transcription"]
+    Whisper --> Router["AI selects an allowed in-app route"]
+    Router --> Reply["Return transcript, response, and route"]
+    Reply --> Robot
+    Robot --> Navigate["Navigate within Festre"]
+```
+
 | Endpoint | Method | Notes |
 |---|---|---|
 | `/api/assistant/route` | POST | Signed in · 10/min · Whisper transcript + response + allowed page route |
@@ -530,14 +628,17 @@ hashes. The Account page (`/auth`) shows the signed-in profile, verification
 state, and logout, while Settings (`/settings`) lets users switch the theme,
 toggle the Voice Assistant, change their password, and request/confirm an email
 change with another one-time code. Sessions are server-side (Redis in
-production) and every mutating request carries a CSRF token.
+production; filesystem fallback only in development) and every mutating
+request carries a CSRF token.
 
 ```mermaid
 flowchart LR
     Signup["Sign up (email + password)"] --> Code["Send one-time code (Resend / SMTP)"]
     Code --> Verify["Verify code"]
     Verify --> Login["Log in"]
-    Login --> Session["Server-side session (Redis) + CSRF token"]
+    Login --> Session["Server-side session + CSRF token"]
+    Session --> Redis["Redis in production"]
+    Session --> Filesystem["Filesystem fallback in development"]
 ```
 
 | Endpoint | Method | Notes |
@@ -558,6 +659,14 @@ Signed-in senders are associated with their account email; signed-out visitors
 may send anonymously or with an email address that belongs to an account. The
 message is stored in the Supabase `contact` table with subject (max 200
 characters) and message (max 5,000 characters).
+
+```mermaid
+flowchart LR
+    Visitor["Visitor or signed-in user"] -->|"POST /api/contact + CSRF"| Validate["Validate subject, message, and sender"]
+    Validate --> ContactDB[("Supabase contact")]
+    ContactDB --> Result["Return success or validation error"]
+    Result --> Visitor
+```
 
 | Endpoint | Method | Notes |
 |---|---|---|
@@ -660,34 +769,38 @@ npm run build
       <th align="left">Variable</th>
       <th align="left">Purpose</th>
     </tr>
-    <tr><td><code>APP_ENV</code></td><td><code>development</code>, <code>testing</code>, or <code>production</code>.</td></tr>
-    <tr><td><code>SECRET_KEY</code></td><td>Signs session cookies and CSRF tokens.</td></tr>
-    <tr><td><code>REDIS_URL</code></td><td>Redis connection used for sessions and rate limits.</td></tr>
+    <tr><td><code>APP_ENV</code></td><td>App-factory mode for direct local runs: <code>development</code>, <code>testing</code>, or <code>production</code>. The Docker/Render WSGI entry point explicitly loads production mode.</td></tr>
+    <tr><td><code>APP_PORT</code></td><td>Local development API port (default <code>5050</code>) and Docker host-published port (Compose defaults to <code>8000</code> if unset).</td></tr>
+    <tr><td><code>PORT</code></td><td>Runtime port supplied by Render; do not set it manually there.</td></tr>
+    <tr><td><code>HOST</code></td><td>Optional Makefile override for the development bind host. Otherwise the first value in <code>TRUSTED_HOSTS</code> is used.</td></tr>
+    <tr><td><code>SECRET_KEY</code></td><td>Signs server-side session identifiers and CSRF tokens and keys IP-address HMACs. Changing it invalidates existing sessions and CSRF tokens.</td></tr>
+    <tr><td><code>REDIS_URL</code></td><td>Redis connection used for sessions and rate limits. Compose uses its private Redis service URL; Render and bare-metal deployments use this value.</td></tr>
     <tr><td><code>SESSION_TYPE</code></td><td>Session backend; use <code>redis</code> in production.</td></tr>
     <tr><td><code>SESSION_PERMANENT</code></td><td>Whether sessions persist across browser restarts.</td></tr>
     <tr><td><code>SESSION_USE_SIGNER</code></td><td>Signs session identifiers before storage.</td></tr>
     <tr><td><code>SUPABASE_URL</code></td><td>Supabase project URL.</td></tr>
     <tr><td><code>SUPABASE_SECRET_KEY</code></td><td>Server-only key used by the backend for database access.</td></tr>
-    <tr><td><code>SUPABASE_PUBLISHABLE_KEY</code></td><td>Optional fallback key for local setups.</td></tr>
+    <tr><td><code>SUPABASE_PUBLISHABLE_KEY</code></td><td>Optional fallback when the server-only key is not configured; verify the required Supabase grants and policies.</td></tr>
     <tr><td><code>RESEND_API_KEY</code></td><td>Sends verification-code emails (used when SMTP is not configured).</td></tr>
     <tr><td><code>AUTH_EMAIL_FROM</code></td><td>From address for auth-code emails. Defaults to <code>SMTP_USER</code>, then the verified <code>Festre &lt;no-reply@rover-solutions.com&gt;</code> sender.</td></tr>
     <tr><td><code>SMTP_HOST</code></td><td>Optional SMTP relay (e.g. <code>smtp-relay.brevo.com</code>, <code>smtp.gmail.com</code>). When set, auth emails go through SMTP instead of Resend and can reach any recipient.</td></tr>
     <tr><td><code>SMTP_PORT</code></td><td>SMTP port; defaults to <code>587</code> (STARTTLS).</td></tr>
     <tr><td><code>SMTP_USER</code> / <code>SMTP_PASSWORD</code></td><td>SMTP login. <code>SMTP_USER</code> also becomes the default From address.</td></tr>
     <tr><td><code>SMTP_USE_TLS</code></td><td>Use STARTTLS; defaults to <code>true</code>.</td></tr>
-    <tr><td><code>GROQ_API_KEY_WHISPER</code></td><td>Groq key used by Whisper transcription.</td></tr>
-    <tr><td><code>GROQ_API_KEY_AI</code></td><td>Groq key used by Build AI actions and Workspace voice project layouts; falls back to <code>GROQ_API_KEY_OSS</code>, then <code>GROQ_API_KEY</code>.</td></tr>
+    <tr><td><code>GROQ_API_KEY_WHISPER</code></td><td>Preferred Groq key for Whisper transcription; falls back to the AI, OSS, and legacy Groq keys.</td></tr>
+    <tr><td><code>GROQ_API_KEY_AI</code></td><td>Groq key used by chat-model features including Pipeline summaries, Build actions, Workspace layouts, and the Voice Assistant; falls back to <code>GROQ_API_KEY_OSS</code>, then <code>GROQ_API_KEY</code>.</td></tr>
+    <tr><td><code>GROQ_API_KEY_OSS</code> / <code>GROQ_API_KEY</code></td><td>Fallback Groq keys used when a feature-specific key is not set.</td></tr>
     <tr><td><code>WORKSPACE_MODEL</code></td><td>Groq chat model for Workspace voice project layouts; defaults to <code>PIPELINES_MODEL</code>.</td></tr>
     <tr><td><code>WORKSPACE_FALLBACK_MODEL</code></td><td>Fallback Groq chat model for Workspace voice project layouts; defaults to <code>WORKSPACE_MODEL</code>.</td></tr>
     <tr><td><code>BUILD_MODEL</code></td><td>Groq chat model for Build actions; defaults to <code>openai/gpt-oss-120b</code>.</td></tr>
     <tr><td><code>BUILD_FALLBACK_MODEL</code></td><td>Fallback Groq chat model for Build actions; defaults to <code>BUILD_MODEL</code>.</td></tr>
-    <tr><td><code>PIPELINES_MODEL</code></td><td>Groq chat model for Pipeline summaries; falls back to the Build chat model settings.</td></tr>
+    <tr><td><code>PIPELINES_MODEL</code></td><td>Groq chat model for Pipeline summaries; defaults to <code>openai/gpt-oss-120b</code>.</td></tr>
     <tr><td><code>PIPELINES_FALLBACK_MODEL</code></td><td>Fallback Groq chat model for Pipeline summaries.</td></tr>
     <tr><td><code>WHISPER_LANGUAGE</code></td><td>Optional transcription language; defaults to <code>en</code>.</td></tr>
     <tr><td><code>VOICE_STORAGE_QUOTA_MB</code></td><td>Free voice storage per account, in MB; defaults to <code>50</code>.</td></tr>
     <tr><td><code>VOICE_SIGNED_URL_TTL_SECONDS</code></td><td>Lifetime of voice playback links, in seconds; defaults to <code>3600</code>.</td></tr>
-    <tr><td><code>TRUSTED_HOSTS</code></td><td>Optional comma-separated Host-header allowlist.</td></tr>
-    <tr><td><code>ROVER_DOMAIN</code></td><td>Public domain used by deployment tooling.</td></tr>
+    <tr><td><code>TRUSTED_HOSTS</code></td><td>Comma-separated public Host-header allowlist in production; local development binds to its first value unless <code>HOST</code> overrides it.</td></tr>
+    <tr><td><code>WEB_CONCURRENCY</code></td><td>Optional Gunicorn worker count; defaults to <code>2</code>.</td></tr>
   </table>
 </details>
 
@@ -789,9 +902,9 @@ rover-solutions/
 **Feature tables:** `build_files`, `pipeline_files`, `workspace_projects`,
 `workspace_files`, and `world_actions` must exist in Supabase with service-role
 grants for persistent Build files, Pipeline markdown files, Workspace projects
-and file trees, and World action history. If `world_actions` is missing, World
-falls back to an in-process memory list in development (not shared across
-Gunicorn workers).
+and file trees, and World action history. If reads or writes to
+`world_actions` fail, the application uses an in-process memory fallback;
+that history is not shared across Gunicorn workers and is lost on restart.
 
 **Database privileges:** the backend uses the secret (`service_role`) key, which
 bypasses RLS but still needs explicit table grants. Run this once in the
@@ -818,15 +931,31 @@ removes the account's links in `account_ip_addresses`.
 ### Docker
 
 ```bash
-cd ~/Storage/FlaskServer/rover-solutions
+cd /path/to/rover-solutions
 sudo systemctl enable --now docker
 sudo docker compose up --pull always --build -d
 sudo docker compose ps
 ```
 
-The detached Compose stack keeps running after an SSH or desktop disconnect. Docker is enabled at boot, and both Compose services use `restart: unless-stopped`, so Docker restarts them after a VPS reboot unless you explicitly stopped them. The `ubuntu` account on this VPS needs `sudo` to access Docker.
+The detached Compose stack keeps running after an SSH or desktop disconnect.
+Docker is enabled at boot, and both Compose services use
+`restart: unless-stopped`, so Docker restarts them after a VPS reboot unless you
+explicitly stopped them. If your Linux account does not have Docker-group
+access, prefix Docker commands with `sudo`.
 
-The image builds the React bundle in a Node stage, installs the Python runtime in a separate stage, and serves the app with Gunicorn inside the web container on port `8000`. The host port comes from `APP_PORT` in `.env` (currently `5050`), so open `http://<VPS-IP>:5050`. The React bundle is served by Flask; Vite's development port `5173` is not used by this deployment. Compose supplies Redis to the web container on its private network.
+The image builds the React bundle in a Node stage, installs the Python runtime
+in a separate stage, and serves the app with Gunicorn inside the web container
+on port `8000`. The host port comes from `APP_PORT` in `.env` (Compose defaults
+to `8000` if it is unset). The React bundle is served by Flask; Vite's
+development port `5173` is not used by this deployment. Compose supplies Redis
+and forwards the configured Supabase, email, and Groq settings from `.env` to
+the web container.
+
+The Compose service runs the production WSGI entry point regardless of the
+`APP_ENV` value in `.env` and requires a real `SECRET_KEY`. Production session
+cookies are marked `Secure`, so serve this deployment through HTTPS (for
+example, a TLS reverse proxy). Accessing it directly over plain HTTP can make
+the browser omit the session cookie and cause login or CSRF failures.
 
 Useful container commands, run from the project directory:
 
@@ -839,7 +968,7 @@ sudo docker compose start          # Start stopped containers
 sudo docker compose down           # Remove containers/network; named data volumes remain
 ```
 
-Avoid `docker compose down -v` unless you intend to delete the persistent Redis and app-instance volumes. The Compose `APP_ENV` follows `.env`; configure HTTPS before using production secure-cookie settings on a public VPS.
+Avoid `docker compose down -v` unless you intend to delete the persistent Redis and app-instance volumes.
 
 For hot-reload development, use `make start` instead of the Docker web service. It occupies ports `5050` and `5173`; do not run both modes simultaneously. A `tmux` session can keep development servers alive after disconnect, but only Docker's restart policy brings the Compose services back after reboot.
 
@@ -872,6 +1001,9 @@ Render runs this project as a **Docker** service — select **Docker** as the ru
 | `GROQ_API_KEY_AI` | Groq key used by Build AI actions (falls back to `GROQ_API_KEY_OSS`, then `GROQ_API_KEY`). |
 | `BUILD_MODEL` | Build chat model; defaults to `openai/gpt-oss-120b`. |
 | `BUILD_FALLBACK_MODEL` | Optional Build fallback chat model. |
+| `PIPELINES_MODEL` / `PIPELINES_FALLBACK_MODEL` | Optional chat models for Pipeline summaries. |
+| `WORKSPACE_MODEL` / `WORKSPACE_FALLBACK_MODEL` | Optional chat models for voice-generated Workspace project layouts. |
+| `WHISPER_LANGUAGE` | Optional transcription language; defaults to `en`. |
 | `TRUSTED_HOSTS` | Your public hostname(s), including the `*.onrender.com` host, e.g. `festre.onrender.com,www.festre.com`. Leave unset to skip Host-header checks. |
 | `APP_ENV` | `production` (already the image default). |
 
